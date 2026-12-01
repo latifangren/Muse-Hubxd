@@ -33,11 +33,11 @@ Fondasi teknis yang diusulkan adalah backend Rust untuk performa dan keandalan m
 | Pengujian langsung | Ekstensi Chrome Muse.ai mampu mengendalikan browser desktop pengguna secara live dan membuka tab GitHub, Facebook, serta Google AI Studio sesuai instruksi obrolan. | Pengujian langsung melalui alat browser pada tab Chrome aktif. |
 | Lingkungan runtime Muse | Akun Muse.ai pengguna memiliki lingkungan VM Linux dengan spesifikasi yang dilaporkan 2 core, 8GB RAM, dan 100GB disk. | Pengamatan dan informasi dari pemilik repo; batas dan ketersediaan lingkungan belum diverifikasi secara independen. |
 | OpenBot sebagai referensi | OpenBot berjalan pada PC lain pengguna yang memakai Ubuntu Server. Pemilik repo menyatakan OpenBot dan Muse dapat dibuka dan dikendalikan melalui tab Chrome; OpenBot mungkin dapat memakai MCP browser use untuk mengakses Muse jika dipasang. | Informasi pemilik repo; alur dua arah dan dukungan MCP tersebut masih perlu diuji. OpenBot hanya referensi, bukan dependensi atau basis kode Muse Hub. |
-| Layanan lokal yang sudah ada | Terdapat layanan web lokal pada port 18611 (`muse-web`) dan beberapa instans browser. | Terlihat pada daftar tab browser; peran layanan dan kontrak API belum diketahui. |
+| Layanan proxy eksternal | Layanan jembatan OpenAI-compatible seperti plugin proxy atau gateway pengubah format diabaikan dari arsitektur inti Muse Hub. | Arahan pemilik repo; Muse Hub fokus pada orkestrasi profil browser dan alur kerja agen. |
 | Keputusan pemilik repo | Backend menggunakan Rust, frontend menggunakan TypeScript, aplikasi self-hosted dibangun mandiri, dan browser Chrome menjadi bagian inti alur kerja. | Arahan pemilik repo dalam sesi diskusi. |
-| Proposal sistem | Membangun manajemen profil Chrome, orkestrasi task, adapter agen, dan dashboard pemantauan. | Rekomendasi rancangan untuk ditinjau. |
+| Proposal sistem | Membangun manajemen profil Chrome, orkestrasi task, antrean tugas, dan dashboard pemantauan. | Rekomendasi rancangan untuk ditinjau. |
 
-Belum ada kontrak API agen yang tervalidasi. Muse Hub tidak mengasumsikan integrasi langsung dengan API OpenBot atau gateway lokal port 18611; interaksi melalui UI browser merupakan kemungkinan yang perlu diuji.
+Muse Hub tidak bergantung pada API gateway atau proxy reverse-engineered eksternal. Agen utama (Muse.ai) beroperasi langsung di browser pengguna lewat ekstensi resmi, sehingga interaksi berpusat pada penyiapan profil browser dan pencatatan task.
 
 ---
 
@@ -139,7 +139,7 @@ migrations/           skema database lokal
 - Uji apakah OpenBot pada Ubuntu Server dapat membuka atau mengendalikan UI Muse memakai MCP browser use, jika MCP tersebut dipasang dan dikonfigurasi.
 - Uji arah sebaliknya: apakah agen Muse dapat menyelesaikan task terbatas melalui UI OpenBot di tab Chrome.
 - Catat batas observabilitas, kebutuhan sesi login, dan konfirmasi pengguna untuk aksi berdampak.
-- Jangan mengandalkan API `muse-web` atau API OpenBot sebelum kontraknya ditemukan dan diverifikasi.
+- Jangan mengandalkan API pihak ketiga atau proxy reverse-engineered sebelum kontraknya diverifikasi secara eksplisit. Fokus utama tetap pada alur browser resmi.
 - **Keluaran:** Catatan di `docs/research/browser-agent-interoperability.md` yang memisahkan hasil uji dari asumsi.
 
 ### Tahap 1: Fondasi Layanan dan Penyimpanan
