@@ -1,0 +1,33 @@
+# Rust
+/target/
+
+# JavaScript / TypeScript
+/node_modules/
+/frontend/node_modules/
+/frontend/dist/
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+
+# Local application data
+/data/
+/profiles/
+/chrome-profiles/
+/user-data/
+/logs/
+*.log
+*.sqlite
+*.sqlite3
+*.db
+
+# Local certificates and private keys
+*.local.pem
+*.local.key
+
+# Editors and operating systems
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

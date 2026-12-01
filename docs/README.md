@@ -1,0 +1,20 @@
+# Dokumentasi Muse Hub
+
+Dokumen di dalam direktori ini mencakup rancangan arsitektur, catatan riset, dan panduan operasional Muse Hub.
+
+## Dokumen Rencana
+
+- [Arsitektur dan Ruang Lingkup MVP](architecture/mvp-plan.md): proposal mission control multi-agent, manajemen profil Chrome, dan tahapan implementasi.
+
+## Struktur Direktori
+
+- `architecture/`: rancangan sistem dan spesifikasi teknis modul.
+- `decisions/`: catatan keputusan arsitektur resmi (Architecture Decision Records / ADR).
+- `research/`: catatan hasil riset teknis, pengujian gateway, dan investigasi API.
+- `operations/`: panduan konfigurasi profil browser dan pemeliharaan deployment.
+
+## Referensi Terkait
+
+- [MusangAPI / GemuseAPI](https://github.com/Gebang-Studio/MusangAPI): referensi gateway akun Muse.ai dan otomasi sesi.
+- [rust-anything](https://github.com/erkamyaman/rust-anything): referensi struktur organisasi kode Rust.
+- Google AI Studio: referensi platform riset eksternal (model frontier Gemini 4 dan agen Deep Research/Antigravity).
