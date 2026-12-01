@@ -75,6 +75,35 @@ pub async fn chrome_info() -> Json<crate::profiles::ChromeInfo> {
     Json(crate::profiles::chrome_info())
 }
 
+pub async fn discover_chrome_profiles()
+-> Result<Json<Vec<crate::profiles::ExistingChromeProfile>>, ApiError> {
+    Ok(Json(crate::profiles::discover_existing_profiles()?))
+}
+
+#[derive(Deserialize)]
+pub struct ImportExistingProfile {
+    name: String,
+    #[serde(default)]
+    purpose: String,
+    chrome_profile_directory: String,
+}
+
+pub async fn import_existing_profile(
+    State(state): State<AppState>,
+    Json(input): Json<ImportExistingProfile>,
+) -> Result<(StatusCode, Json<crate::profiles::Profile>), ApiError> {
+    let profile = crate::profiles::import_existing(
+        &state.db,
+        crate::profiles::ImportExistingProfile {
+            name: input.name,
+            purpose: input.purpose,
+            chrome_profile_directory: input.chrome_profile_directory,
+        },
+    )
+    .await?;
+    Ok((StatusCode::CREATED, Json(profile)))
+}
+
 pub async fn launch_profile(
     State(state): State<AppState>,
     Path(id): Path<i64>,

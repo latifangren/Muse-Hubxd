@@ -22,6 +22,10 @@ type Profile = {
   required_extensions: string;
   last_known_pid: number | null;
   is_running: boolean;
+  process_status: 'active' | 'closed' | 'not_tracked';
+  storage_kind: 'managed' | 'existing';
+  chrome_profile_directory: string;
+  user_data_root_path: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -46,6 +50,7 @@ type Activity = {
   created_at: string;
 };
 type ChromeInfo = { path: string | null; source: string | null };
+type ExistingChromeProfile = { directory: string; name: string; user_data_root_path: string };
 type View = 'tasks' | 'profiles' | 'reviews';
 
 const statusLabels: Record<TaskStatus, string> = {
@@ -74,6 +79,10 @@ export default function App() {
   const [reviews, setReviews] = useState<Review[]>([]);
   const [activities, setActivities] = useState<Activity[]>([]);
   const [chrome, setChrome] = useState<ChromeInfo>({ path: null, source: null });
+  const [existingChromeProfiles, setExistingChromeProfiles] = useState<ExistingChromeProfile[]>([]);
+  const [selectedChromeDirectory, setSelectedChromeDirectory] = useState('');
+  const [existingProfileName, setExistingProfileName] = useState('');
+  const [existingProfilePurpose, setExistingProfilePurpose] = useState('');
   const [title, setTitle] = useState('');
   const [surface, setSurface] = useState('');
   const [notes, setNotes] = useState('');
@@ -113,13 +122,22 @@ export default function App() {
 
   const loadProfiles = useCallback(async () => {
     try {
-      const [items, chromeInfo] = await Promise.all([
-        api<Profile[]>('/api/profiles'), api<ChromeInfo>('/api/profiles/chrome'),
+      const [items, chromeInfo, discoveredProfiles] = await Promise.all([
+        api<Profile[]>('/api/profiles'),
+        api<ChromeInfo>('/api/profiles/chrome'),
+        api<ExistingChromeProfile[]>('/api/profiles/discover'),
       ]);
       setProfiles(items);
       setChrome(chromeInfo);
+      setExistingChromeProfiles(discoveredProfiles);
+      if (!selectedChromeDirectory && discoveredProfiles.length > 0) {
+        setSelectedChromeDirectory(discoveredProfiles[0].directory);
+        setExistingProfileName(discoveredProfiles[0].name);
+      } else if (selectedChromeDirectory && !discoveredProfiles.some((item) => item.directory === selectedChromeDirectory)) {
+        setSelectedChromeDirectory('');
+      }
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not load browser profiles.'); }
-  }, []);
+  }, [selectedChromeDirectory]);
 
   useEffect(() => { void loadTasks(); void loadReviews(); void loadProfiles(); }, [loadTasks, loadProfiles, loadReviews]);
 
@@ -235,6 +253,25 @@ export default function App() {
       setProfileName(''); setProfilePurpose(''); setEditingProfileId(null);
       await loadProfiles();
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not save profile.'); }
+    finally { setProfileSaving(false); }
+  }
+
+  async function importExistingProfile(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedChromeDirectory || !existingProfileName.trim()) return;
+    setProfileSaving(true); setError('');
+    try {
+      await api<Profile>('/api/profiles/import', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: existingProfileName,
+          purpose: existingProfilePurpose,
+          chrome_profile_directory: selectedChromeDirectory,
+        }),
+      });
+      setExistingProfilePurpose('');
+      await loadProfiles();
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not add the Chrome profile.'); }
     finally { setProfileSaving(false); }
   }
 
@@ -356,20 +393,23 @@ export default function App() {
         </>}
 
         {view === 'profiles' && <>
-          <section className="page-heading"><div><p className="eyebrow">LOCAL BROWSER WORKSPACES</p><h1>Browser profiles</h1><p className="subtitle">Keep browser sessions separate. Muse Hub never reads or deletes profile data.</p></div><button className="refresh-button" type="button" onClick={() => void loadProfiles()}>↻ <span>Refresh status</span></button></section>
+          <section className="page-heading"><div><p className="eyebrow">LOCAL BROWSER WORKSPACES</p><h1>Browser profiles</h1><p className="subtitle">Use isolated workspaces or connect an existing Chrome profile with its login session.</p></div><button className="refresh-button" type="button" onClick={() => void loadProfiles()}>↻ <span>Refresh status</span></button></section>
           {error && <div className="error-banner profile-error" role="alert">{error}</div>}
           <section className="profile-layout">
-            <section className="panel profile-list-panel"><div className="panel-heading"><div><h2>Your profiles</h2><p>Each profile uses its own Chrome data directory</p></div><span className="queue-total">{profiles.length} {profiles.length === 1 ? 'profile' : 'profiles'}</span></div>
+            <section className="panel profile-list-panel"><div className="panel-heading"><div><h2>Your profiles</h2><p>Managed workspaces and existing local Chrome sessions</p></div><span className="queue-total">{profiles.length} {profiles.length === 1 ? 'profile' : 'profiles'}</span></div>
               {profiles.length === 0 ? <div className="empty-state"><span className="empty-icon">◫</span><strong>No browser profiles yet</strong><p>Create a profile to give each account its own browser session.</p></div> : <div className="profile-list">{profiles.map((profile) => (
-                <article className="profile-card" key={profile.id}><div className="profile-card-top"><span className="profile-icon">◫</span><span className={`profile-state ${profile.is_running ? 'running' : ''}`} title={profile.is_running ? 'Chrome process exists for this profile; the window may be hidden or running in the background.' : 'No matching Chrome process is active.'}><i />{profile.is_running ? 'Process active' : 'Closed'}</span></div><h3>{profile.name}</h3><p>{profile.purpose || 'No purpose set'}</p><div className="profile-path" title={profile.data_dir_path}>{profile.data_dir_path}</div>{profile.last_known_pid && <div className="profile-pid">Process ID · {profile.last_known_pid}</div>}<button className="secondary-button" type="button" onClick={() => editProfile(profile)}>Edit details</button><button className="primary-button profile-launch" type="button" onClick={() => void launchProfile(profile)}>{profile.is_running ? 'Open Chrome window' : 'Launch in Chrome'} <span>↗</span></button></article>
+                <article className="profile-card" key={profile.id}><div className="profile-card-top"><span className="profile-icon">◫</span><span className={`profile-state ${profile.is_running ? 'running' : ''}`} title={profile.is_running ? 'A matching Chrome process was found.' : profile.process_status === 'not_tracked' ? 'Chrome does not expose enough command-line detail to verify whether this existing profile is open.' : 'No matching Hub-launched Chrome process is active.'}><i />{profile.process_status === 'active' ? 'Process active' : profile.process_status === 'not_tracked' ? 'Not tracked' : 'Closed'}</span></div><h3>{profile.name}</h3><p>{profile.storage_kind === 'existing' ? 'Existing Chrome profile · session kept in place' : 'Hub-managed isolated profile'}{profile.purpose ? ` · ${profile.purpose}` : ''}</p><div className="profile-path" title={profile.data_dir_path}>{profile.storage_kind === 'existing' && profile.user_data_root_path ? `${profile.user_data_root_path}\\${profile.chrome_profile_directory}` : profile.data_dir_path}</div>{profile.last_known_pid && <div className="profile-pid">Process ID · {profile.last_known_pid}</div>}<button className="secondary-button" type="button" onClick={() => editProfile(profile)}>Edit details</button><button className="primary-button profile-launch" type="button" onClick={() => void launchProfile(profile)}>{profile.is_running ? 'Open Chrome window' : profile.storage_kind === 'existing' ? 'Open existing profile' : 'Launch in Chrome'} <span>↗</span></button></article>
               ))}</div>}
             </section>
             <aside className="profile-side-column">
               <section className="panel profile-form-panel"><div className="panel-heading"><div><h2>{editingProfileId === null ? 'New profile' : 'Edit profile'}</h2><p>{editingProfileId === null ? 'Create an isolated Chrome workspace' : 'Change the name or purpose'}</p></div><span className="plus-mark">＋</span></div>
                 <form className="task-form" onSubmit={createProfile}><label htmlFor="profile-name">Profile name <span>*</span></label><input id="profile-name" value={profileName} onChange={(event) => setProfileName(event.target.value)} placeholder="e.g. Instagram Business" maxLength={100} required /><label htmlFor="profile-purpose">Purpose <small>Optional</small></label><textarea id="profile-purpose" value={profilePurpose} onChange={(event) => setProfilePurpose(event.target.value)} placeholder="What account or work is this profile for?" rows={3} maxLength={500} /><button className="primary-button" type="submit" disabled={profileSaving || !profileName.trim()}>{profileSaving ? 'Saving…' : editingProfileId === null ? 'Create profile' : 'Save profile'} <span>↗</span></button>{editingProfileId !== null && <button className="secondary-button cancel-edit" type="button" onClick={cancelProfileEdit}>Cancel</button>}<p className="form-hint">Chrome creates its session files the first time you launch it. Muse extension installation remains a manual step.</p></form>
               </section>
+              <section className="panel profile-form-panel"><div className="panel-heading"><div><h2>Use existing Chrome profile</h2><p>Keep its current login session</p></div><span className="profile-icon">↗</span></div>
+                <form className="task-form" onSubmit={importExistingProfile}><label htmlFor="existing-profile-source">Detected profile <span>*</span></label><select id="existing-profile-source" value={selectedChromeDirectory} onChange={(event) => { const candidate = existingChromeProfiles.find((item) => item.directory === event.target.value); setSelectedChromeDirectory(event.target.value); if (candidate) setExistingProfileName(candidate.name); }} required><option value="">{existingChromeProfiles.length ? 'Choose a Chrome profile' : 'No profiles discovered'}</option>{existingChromeProfiles.map((candidate) => { const added = profiles.some((item) => item.storage_kind === 'existing' && item.chrome_profile_directory === candidate.directory && item.user_data_root_path === candidate.user_data_root_path); return <option key={`${candidate.user_data_root_path}:${candidate.directory}`} value={candidate.directory} disabled={added}>{candidate.name} · {candidate.directory}{added ? ' (already added)' : ''}</option>; })}</select><label htmlFor="existing-profile-name">Muse Hub name <span>*</span></label><input id="existing-profile-name" value={existingProfileName} onChange={(event) => setExistingProfileName(event.target.value)} placeholder="e.g. Instagram Business" maxLength={100} required /><label htmlFor="existing-profile-purpose">Purpose <small>Optional</small></label><textarea id="existing-profile-purpose" value={existingProfilePurpose} onChange={(event) => setExistingProfilePurpose(event.target.value)} placeholder="What account or work is this profile for?" rows={2} maxLength={500} /><button className="primary-button" type="submit" disabled={profileSaving || !selectedChromeDirectory || !existingProfileName.trim() || existingChromeProfiles.some((candidate) => candidate.directory === selectedChromeDirectory && profiles.some((item) => item.storage_kind === 'existing' && item.chrome_profile_directory === candidate.directory && item.user_data_root_path === candidate.user_data_root_path))}>{profileSaving ? 'Adding…' : 'Use this profile'} <span>↗</span></button><p className="form-hint">Muse Hub stores the profile location. Chrome keeps and uses its existing session files.</p></form>
+              </section>
               <section className="panel chrome-info-panel"><div className="panel-heading"><div><h2>Chrome executable</h2><p>{chrome.path ? `Found via ${chrome.source}` : 'Not found automatically'}</p></div><span className={`chrome-status ${chrome.path ? 'available' : ''}`}><i /></span></div><div className="chrome-path">{chrome.path || 'Set MUSE_HUB_CHROME_PATH before starting the backend.'}</div></section>
-              <p className="profile-safety-note">Status checks the Chrome process, not whether a window is visible. Chrome may keep running in the background after its windows close. Use the button above to open a window. Profile data stays local, and the app never deletes it or opens a remote debugging port.</p>
+              <p className="profile-safety-note">Hub reads Chrome’s Local State profile names to list available profiles. It does not copy or delete profile data. Chrome may keep running after its windows close; for existing profiles, status may show Not tracked when process details are unavailable. No remote debugging port is opened.</p>
             </aside>
           </section>
         </>}

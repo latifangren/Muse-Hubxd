@@ -17,7 +17,7 @@
 Muse Hub adalah aplikasi web self-hosted yang dirancang sebagai pusat manajemen ruang kerja (workspace orchestrator), pengelola profil browser Chrome lokal, dan antrean tugas terarah untuk agen Muse.ai. Pelaksana tugas utama adalah akun Muse.ai pengguna yang beroperasi di browser desktop melalui ekstensi Chrome resmi dan berinteraksi langsung melalui chat bersama pemilik repo.
 
 Peran utama Muse Hub disederhanakan menjadi tiga pilar:
-1. **Chrome Profile Manager:** Mengelola dan meluncurkan profil Chrome dengan direktori data terisolasi (`--user-data-dir`) untuk persona akun sosial (Facebook, Instagram) dan surface kerja/riset (Google AI Studio, Remotion, OpenBot web UI).
+1. **Chrome Profile Manager:** Mengelola profil Chrome buatan Hub dengan direktori data terisolasi (`--user-data-dir`) dan mendaftarkan profil Chrome existing di lokasi aslinya agar sesi login yang sudah ada tetap digunakan. Keduanya dapat dipakai untuk persona akun sosial (Facebook, Instagram) dan surface kerja/riset (Google AI Studio, Remotion, OpenBot web UI).
 2. **Task Planner & Queue:** Menyediakan antarmuka lokal untuk merencanakan, mengantrekan, dan mencatat progres tugas yang didelegasikan pemilik ke Muse, lengkap dengan pencatatan URL surface dan artefak hasil.
 3. **Review Gate:** Menyediakan titik verifikasi dan persetujuan manual pemilik sebelum aksi sensitif atau berdampak eksternal (misalnya mempublikasikan konten ke media sosial) dieksekusi.
 
@@ -35,14 +35,16 @@ Aplikasi dibangun sebagai satu binary mandiri dengan backend Rust (Axum, Tokio, 
 | Pengabaian proxy eksternal | Port lokal seperti 18611 (plugin proxy pihak ketiga pengubah chat ke format OpenAI) dipastikan tidak relevan dan diabaikan dari arsitektur inti Muse Hub. | Konfirmasi pemilik repo; Muse Hub tidak membutuhkan API gateway atau reverse-engineered proxy. |
 | Mode interaksi agen | Instruksi tugas diberikan oleh pemilik melalui obrolan chat dengan Muse, bukan melalui injeksi DOM sintetis atau perintah remote CDP otomatis dari Hub. | Keputusan operasional yang disepakati pemilik repo dan Muse. |
 | Pengamatan observabilitas | Status proses browser yang dapat dipantau andal di tingkat sistem operasi adalah keberadaan PID dan liveness proses. Status tugas alur kerja dicatat berdasarkan laporan manusia atau agen, bukan telemetri otomatis yang dibuat-buat. | Prinsip observabilitas jujur hasil evaluasi teknis. |
+| Penemuan profil Chrome existing | Hub dapat membaca nama profil dari `Local State` Chrome dan mendaftarkan folder profil yang ditemukan tanpa menyalin atau menghapus datanya. Pengujian memakai metadata profil sintetis; sesi akun pengguna belum diuji melalui fitur impor. | Pemeriksaan API dan alur UI pada root Chrome sementara. |
 
 ---
 
 ## 3. Tujuan dan Bukan Tujuan
 
 ### Tujuan Sistem
-- Mengelola direktori profil Chrome (`UserDataDir`) agar sesi login tiap akun (FB, IG, marketplace, AI Studio, GitHub) terisolasi penuh dan tidak saling menimpa cookie.
-- Menyediakan antarmuka lokal untuk membuat profil, meluncurkan browser, dan memantau status hidup proses browser (PID).
+- Menyediakan dua pilihan profil Chrome: membuat workspace terisolasi milik Hub, atau mendaftarkan profil existing di lokasi Chrome yang sudah dipakai agar sesi login tetap tersedia.
+- Menyediakan antarmuka lokal untuk menemukan, mendaftarkan, meluncurkan, dan mengubah metadata profil; Hub tidak menyalin atau menghapus data profil existing.
+- Memantau liveness proses Chrome. Untuk profil existing yang tidak dapat dicocokkan secara meyakinkan dari argumen proses, tampilkan `Not tracked` alih-alih menyatakan profil tertutup.
 - Menyediakan antarmuka Task Planner & Queue untuk menyusun rencana kerja, mencatat status tugas (planned, in-progress, awaiting-review, done, failed, cancelled), serta menyimpan catatan hasil dan tautan artefak.
 - Menyediakan Review Gate untuk memberi checkpoint persetujuan manual pemilik atas draf aksi (misalnya publikasi konten). Review Gate mencatat keputusan di Hub; ia tidak memblokir atau mengendalikan eksekusi pada situs eksternal.
 - Memungkinkan Muse membuka dashboard Hub via web lokal (`http://localhost:<port>`) di Chrome untuk membaca antrean tugas atau memperbarui catatan progres secara langsung.
@@ -71,13 +73,13 @@ Aplikasi dibangun sebagai satu binary mandiri dengan backend Rust (Axum, Tokio, 
 
 > **Why & What: Pemisahan Profil Browser Berbasis Direktori Lokal**
 >
-> **What:** Setiap persona atau peruntukan akun menggunakan direktori data terpisah melalui argumen `--user-data-dir` pada Chrome.
+> **What:** Hub mendukung workspace terisolasi di bawah direktori datanya sendiri dan profil Chrome existing di dalam root data Chrome pengguna. Profil existing diluncurkan dengan `--user-data-dir=<root>` serta `--profile-directory=<folder>`.
 >
-> **Why:** Memisahkan cookie, local storage, dan data sesi browser di disk antarprofil. Ini tidak menjamin pemisahan identitas akun di sisi layanan web.
+> **Why:** Memakai profil existing menjaga sesi yang sudah disimpan Chrome sehingga pengguna tidak perlu membuat sesi baru hanya untuk mendaftarkannya di Hub. Workspace terisolasi tetap tersedia untuk pemisahan tambahan. Pilihan ini tidak menjamin pemisahan identitas akun di sisi layanan web.
 >
-> **Alternatif:** Menggunakan profile switcher bawaan Chrome dalam satu data-dir tunggal. Pilihan ini ditolak karena rentan bentrok proses (profile lock) dan sulit dikontrol secara terprogram.
+> **Alternatif:** Menyalin profil existing ke direktori terkelola. Pilihan ini ditolak karena menyalin sesi sensitif dan membuat status sesi salinan berbeda dari profil yang digunakan pengguna.
 >
-> **Fallback:** Mendukung Chromium portabel jika instalasi Chrome default memiliki batasan kebijakan sistem.
+> **Batasan:** Chrome dapat mengunci profil saat sedang digunakan. Hub tidak menyalin, memindahkan, atau menghapus data existing; Chrome sendiri tetap dapat memperbarui file sesi ketika diluncurkan.
 
 > **Why & What: Pembedaan Status Tercatat vs Teramati**
 >
@@ -102,10 +104,12 @@ Aplikasi dibangun sebagai satu binary mandiri dengan backend Rust (Axum, Tokio, 
 ## 5. Komponen Inti Sistem
 
 1. **Chrome Profile Manager**
-   - Mengelola direktori data terpisah di bawah direktori data pengguna Muse Hub (`MuseHub/profiles/<uuid>`), dengan nama folder yang dibuat aplikasi.
-   - Menyimpan metadata profil: nama, tujuan, path data, dan PID terakhir yang diamati. Direktori profil tidak dapat dihapus melalui Hub.
+   - Membuat workspace terisolasi di bawah direktori data pengguna Muse Hub (`MuseHub/profiles/<uuid>`) atau mendaftarkan profil existing dari root data Chrome.
+   - Membaca nama profil existing dari `Local State` (`profile.info_cache`) saja. Pengguna dapat mengatur root nonstandar dengan `MUSE_HUB_CHROME_USER_DATA_DIR`; root standar OS digunakan bila tidak ada override.
+   - Menyimpan metadata sumber (`managed` atau `existing`), nama, tujuan, folder profil, root Chrome, path data, dan PID terakhir yang diamati. Hub tidak menyalin, memindahkan, atau menghapus data profil existing.
    - Menemukan Chrome melalui jalur instalasi standar atau `PATH`; pengguna dapat menetapkan executable dengan `MUSE_HUB_CHROME_PATH`.
-   - Meluncurkan Chrome tanpa `--remote-debugging-port` dan menampilkan status berdasarkan PID serta argumen `--user-data-dir` yang cocok.
+   - Meluncurkan Chrome tanpa `--remote-debugging-port`. Workspace managed memakai `--user-data-dir`; profil existing memakai `--user-data-dir` root dan `--profile-directory` terpilih.
+   - Menampilkan status `active` jika proses cocok dengan lokasi profil. Workspace managed dapat menunjukkan `closed`; profil existing menunjukkan `not_tracked` bila detail proses tidak cukup untuk memastikan status.
    - Membuka surface task dengan mengirim URL HTTP(S) ke profil terhubung, termasuk saat profil sudah berjalan.
 
 2. **Task Planner & Queue**
@@ -128,8 +132,11 @@ Aplikasi dibangun sebagai satu binary mandiri dengan backend Rust (Axum, Tokio, 
 
 1. **Tabel `profiles`**
    - `id`: integer primary key.
-   - `name`: nama unik profil (misal: "Social Media Manager", "AI Studio Research").
-   - `data_dir_path`: path absolut direktori `--user-data-dir`.
+   - `name`: nama tampilan profil (misal: "Social Media Manager", "AI Studio Research").
+   - `storage_kind`: `managed` untuk workspace buatan Hub atau `existing` untuk profil Chrome di lokasi asalnya.
+   - `data_dir_path`: path absolut direktori data managed atau folder profil existing yang didaftarkan.
+   - `user_data_root_path`: root data Chrome untuk profil existing; kosong untuk managed.
+   - `chrome_profile_directory`: nama folder Chrome seperti `Default` atau `Profile 1`.
    - `purpose`: catatan tujuan penggunaan profil.
    - `required_extensions`: daftar ekstensi yang wajib terpasang.
    - `last_known_pid`: PID proses terakhir untuk pengecekan liveness.
@@ -171,7 +178,7 @@ Rencana fase yang menjadi sumber kebenaran, termasuk hasil verifikasi dan kriter
 
 - **Fase 0 — Validasi operasional:** menguji isolasi profil, ekstensi Muse, akses web surface, serta batas alur attended. Sebagian pemeriksaan dua akun masih tertunda.
 - **Fase 1 — Fondasi:** layanan Rust/Axum, UI React/TypeScript, API lokal, dan SQLite. Selesai.
-- **Fase 2 — Chrome Profile Manager:** direktori profil terisolasi, penemuan dan peluncuran Chrome, serta status proses. Selesai; login akun berbeda belum diuji.
+- **Fase 2 — Chrome Profile Manager:** workspace terisolasi buatan Hub, penemuan/proses Chrome, dan pendaftaran profil existing. Implementasi pendaftaran profil existing sudah diuji dengan metadata sintetis; login akun pengguna dan persistensi sesinya belum diuji melalui alur impor.
 - **Fase 3 — Task Planner dan Review Gate:** queue, activity log, edit task, dan keputusan review. Selesai.
 - **Fase 4 — Penggunaan attended:** jalankan satu alur nyata bersama pemilik, lalu rapikan onboarding dan operasi berdasarkan hasilnya.
 - **Fase 5 — Rilis lokal:** build target, panduan instalasi/pembaruan, dan pemulihan data.
@@ -198,8 +205,9 @@ Muse Hub tetap mencatat pekerjaan dan membuka browser profile/surface; pemilik m
 ## 9. Kriteria Penerimaan MVP
 
 - Pengguna dapat menjalankan satu aplikasi binary Muse Hub di mesin lokal.
-- Pengguna dapat membuat dan membuka minimal dua profil Chrome terisolasi langsung dari dashboard Muse Hub.
-- Status proses browser (aktif atau tidak aktif berdasarkan PID) tampil akurat di antarmuka.
+- Pengguna dapat membuat workspace Chrome terisolasi atau menemukan dan mendaftarkan profil existing dari dashboard tanpa menyalin datanya.
+- Pengguna dapat membuka profil existing memakai root data dan folder profil Chrome yang sama.
+- Status proses browser tidak melebih-lebihkan kepastian; profil existing dapat ditandai `Not tracked` jika proses tidak dapat dicocokkan.
 - Pemilik dapat membuat task, mengaitkannya ke profil/surface, mengubah catatan, dan menyimpan tautan artefak.
 - Pemilik dapat merekam sumber perubahan status, melihat activity log, dan meminta review dengan pratinjau konten.
 - Pemilik dapat approve/reject review dengan catatan; semua keputusan tersimpan dengan waktu di SQLite.
@@ -209,5 +217,5 @@ Muse Hub tetap mencatat pekerjaan dan membuka browser profile/surface; pemilik m
 
 ## 10. Validasi Operasional yang Masih Terbuka
 
-1. Untuk uji T0.1, apakah profil Muse kedua akan memakai akun yang sudah ada atau akun baru? Kedua jalur perlu diuji dengan profil Chrome terisolasi; login dan persistensi sesi belum menjadi hasil Phase 2.
+1. Uji melalui UI/API memakai metadata profil sintetis berhasil menemukan dan mendaftarkan profil existing. Perlu uji attended dengan profil Chrome nyata untuk memastikan sesi login yang sudah ada dapat digunakan; Chrome juga dapat mengunci profil bila sedang dibuka.
 2. Dapatkah Muse membaca dan memperbarui UI lokal Muse Hub dari browser? Sampai uji T0.7 dilakukan, perubahan status tetap dicatat oleh pemilik melalui UI.

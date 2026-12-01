@@ -7,7 +7,7 @@
 - Muse Hub adalah workspace orchestrator lokal. Pemilik tetap memberi instruksi langsung ke Muse; Hub mengelola profil browser, antrean tugas, catatan progres, dan review manual.
 - Backend Rust (Axum/Tokio) menyajikan API dan frontend TypeScript (React/Vite) dari satu origin saat dipaketkan. SQLite menyimpan data lokal.
 - Default jaringan adalah `127.0.0.1`; jangan bind ke LAN atau internet tanpa keputusan keamanan terpisah.
-- Default data aplikasi dan profil Chrome berada di direktori data pengguna, bukan di repo, karena browser profile berisi sesi login. `.gitignore` tetap mengecualikan data lokal.
+- Database dan workspace profil buatan Hub berada di direktori data pengguna, bukan di repo. Profil Chrome existing tetap berada di lokasi asalnya; Hub hanya menyimpan referensi path dan metadata profil. `.gitignore` tetap mengecualikan data lokal.
 - Dashboard task dimulai sebagai daftar/tabel ringkas. Ini keputusan kerja awal yang mudah diubah sebelum UI berkembang.
 - Muse Hub tidak mengambil alih browser lewat CDP, tidak mengirim instruksi ke Muse, dan tidak mengklaim telemetri VM. Status task adalah catatan manual atau laporan agen; status browser hanya liveness proses yang benar-benar dapat diperiksa.
 
@@ -37,19 +37,21 @@
 
 **Hasil Fase 1:** Backend Axum/Tokio, tiga tabel SQLite dan migrasi, API health/profiles/tasks/reviews, serta UI task planner sudah tersedia. Frontend berhasil dibangun; endpoint API berhasil menerima dan membaca data pada database sementara; task yang ditambahkan dari UI tetap tampil setelah server direstart. Pemeriksaan `cargo check` dan `npm audit` berhasil tanpa masalah; database sementara pengujian dihapus.
 
-## Fase 2 — Chrome Profile Manager (implementasi selesai)
+## Fase 2 — Chrome Profile Manager (implementasi selesai; uji profil existing dengan metadata sintetis)
 
-- Temukan Chrome melalui lokasi standar OS atau `PATH`; `MUSE_HUB_CHROME_PATH` dapat mengatur executable secara eksplisit.
-- Buat, tampilkan, dan ubah metadata profil dengan direktori data terisolasi di folder data lokal `MuseHub/profiles/<uuid>`; penghapusan metadata dan data profil ditunda agar sesi tidak hilang tanpa alur pemulihan.
-- Validasi lokasi profil terhadap direktori terkelola sebelum Chrome diluncurkan. Muse Hub tidak menyediakan aksi untuk menghapus direktori profil.
-- Luncurkan Chrome tanpa `--remote-debugging-port`; simpan PID dan verifikasi status proses melalui nama proses serta argumen `--user-data-dir`.
-- UI membuat profil, meluncurkan profil, dan memperbarui status berdasarkan proses yang cocok; indikator ini menyatakan liveness proses, bukan visibilitas jendela.
+- Temukan executable Chrome melalui lokasi standar OS atau `PATH`; `MUSE_HUB_CHROME_PATH` dapat mengaturnya secara eksplisit.
+- Temukan root profil Chrome standar atau gunakan `MUSE_HUB_CHROME_USER_DATA_DIR`. Baca nama folder dari `Local State` → `profile.info_cache`; kandidat hanya ditampilkan bila foldernya ada langsung di bawah root tersebut.
+- Buat, tampilkan, dan ubah metadata workspace managed di `MuseHub/profiles/<uuid>`. Hub tidak menyediakan aksi untuk menghapus data profil.
+- Daftarkan profil existing dengan menyimpan referensi folder/root di lokasi asalnya. Hub tidak menyalin, memindahkan, atau menghapus data profil; Chrome tetap dapat memperbarui data sesi saat berjalan.
+- Sebelum impor dan peluncuran, temukan ulang kandidat serta verifikasi root dan folder profil. Chrome dibuka dengan `--user-data-dir=<root>` dan `--profile-directory=<folder>` untuk existing, tanpa `--remote-debugging-port`.
+- Status `active` hanya ditampilkan bila argumen proses cocok. Workspace managed yang tidak aktif ditampilkan `closed`; untuk existing yang tidak dapat diverifikasi ditampilkan `not_tracked`.
+- UI mendukung penemuan, pendaftaran, pengubahan metadata, dan peluncuran profil existing, serta pembuatan dan peluncuran workspace managed.
 
-**Hasil Fase 2:** Dua profil sementara dibuat dengan direktori data berbeda dan keduanya berhasil diluncurkan. Status Running tetap akurat setelah backend dimulai ulang; setelah proses browser ditutup, UI menampilkan Closed. Perintah Chrome yang teramati tidak membuka remote debugging port. Profil dan database sementara untuk verifikasi sudah dibersihkan.
+**Hasil validasi:** UI menemukan dua profil dari `Local State` sintetis, satu profil berhasil didaftarkan melalui UI, dan keduanya tampil sebagai profil existing. Endpoint menolak duplikasi; peluncuran profil uji menggunakan root/folder terpilih dan tidak membuka port debugging. Profil existing setelah proses ditutup tampil `Not tracked` sesuai batas observabilitas. Database dan Chrome uji memakai direktori sementara.
 
-**Batas validasi:** Login akun berbeda dan persistensi cookie/sesi belum diuji. Pemasangan ekstensi Muse tetap manual per profil dan termasuk pemeriksaan operasional T0.1–T0.3.
+**Batas validasi:** Belum diuji dengan akun Chrome/Muse nyata atau sesi login pengguna; uji synthetic hanya membuktikan penemuan metadata, pendaftaran, dan jalur peluncuran. Chrome dapat mengunci profil yang sedang dipakai proses lain. Pemasangan ekstensi Muse tetap manual per profil.
 
-**Selesai jika:** beberapa profil punya direktori data terpisah, dapat dibuat dan diubah dari UI, diluncurkan secara independen, dan status aktif berasal dari proses Chrome yang cocok dengan profil terdaftar.
+**Selesai jika:** managed profiles dapat dibuat/diluncurkan terpisah; profil existing dapat ditemukan, direferensikan tanpa menyalin data, dan diluncurkan dengan root serta folder yang benar; status UI membedakan proses aktif yang terverifikasi dari existing yang tidak terlacak.
 
 ## Fase 3 — Task Planner, Queue, dan Review Gate (implementasi selesai)
 

@@ -26,6 +26,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let api = Router::new()
         .route("/health", get(api::health))
         .route("/profiles/chrome", get(api::chrome_info))
+        .route("/profiles/discover", get(api::discover_chrome_profiles))
+        .route(
+            "/profiles/import",
+            axum::routing::post(api::import_existing_profile),
+        )
         .route(
             "/profiles",
             get(api::list_profiles).post(api::create_profile),
