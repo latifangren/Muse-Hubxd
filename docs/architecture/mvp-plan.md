@@ -21,7 +21,7 @@ Peran utama Muse Hub disederhanakan menjadi tiga pilar:
 2. **Task Planner & Queue:** Menyediakan antarmuka lokal untuk merencanakan, mengantrekan, dan mencatat progres tugas yang didelegasikan pemilik ke Muse, lengkap dengan pencatatan URL surface dan artefak hasil.
 3. **Review Gate:** Menyediakan titik verifikasi dan persetujuan manual pemilik sebelum aksi sensitif atau berdampak eksternal (misalnya mempublikasikan konten ke media sosial) dieksekusi.
 
-Aplikasi dibangun sebagai satu binary mandiri dengan backend Rust (Axum, Tokio, SQLite) dan frontend web TypeScript (Vite, React/Tailwind) yang disajikan dari satu origin lokal.
+Aplikasi dibangun sebagai satu binary mandiri dengan backend Rust (Axum, Tokio, SQLite) dan frontend web TypeScript (Vite, React, dan CSS) yang disajikan dari satu origin lokal.
 
 ---
 
@@ -156,6 +156,8 @@ Aplikasi dibangun sebagai satu binary mandiri dengan backend Rust (Axum, Tokio, 
 ---
 
 ## 7. Tahapan Implementasi
+
+Rencana fase operasional, hasil setiap fase, keputusan kerja awal, dan kriteria penyelesaian dipelihara di [Roadmap Implementasi](implementation-roadmap.md). Rincian validasi Tahap 0 di bawah ini menjadi matriks uji dan dicatat hasilnya di dokumen baseline.
 
 ### Tahap 0: Validasi Mekanika Profil dan Alur Kerja Attended
 Tahap ini berupa program pengujian singkat (1-2 hari) untuk memastikan asumsi dasar di lapangan:

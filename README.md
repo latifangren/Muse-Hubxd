@@ -2,7 +2,7 @@
 
 Muse Hub adalah aplikasi web self-hosted yang dirancang sebagai pusat manajemen ruang kerja (workspace orchestrator), pengelola profil browser Chrome lokal, dan antrean tugas terarah untuk agen Muse.ai. Agen pelaksana utama adalah akun Muse.ai pengguna yang beroperasi di browser desktop melalui ekstensi Chrome resmi.
 
-> **Status:** tahap perencanaan arsitektur. Rencana MVP telah diselaraskan dengan kapabilitas agen dan model workspace orchestrator lokal.
+> **Status:** Fase 1 selesai: backend lokal, SQLite, dan dashboard task planner berjalan; berikutnya Fase 2 membangun Chrome Profile Manager.
 
 ## Arah Sistem
 
@@ -14,8 +14,23 @@ Muse Hub adalah aplikasi web self-hosted yang dirancang sebagai pusat manajemen 
 
 ## Dokumentasi
 
-- [Rencana arsitektur dan MVP](docs/architecture/mvp-plan.md): proposal arsitektur sistem, komponen inti, dan tahapan implementasi.
+- [Rencana arsitektur dan MVP](docs/architecture/mvp-plan.md): ruang lingkup produk dan komponen inti.
+- [Roadmap implementasi](docs/architecture/implementation-roadmap.md): fase kerja, hasil yang dituju, dan kriteria penyelesaian.
 - [Indeks dokumentasi dan referensi](docs/README.md): daftar dokumen dan catatan referensi proyek.
+
+## Menjalankan Lokal
+
+Prasyarat: Rust stable dan Node.js dengan npm.
+
+```powershell
+# Terminal 1: API dan server frontend hasil build
+cargo run --manifest-path backend/Cargo.toml
+
+# Terminal 2: mode pengembangan frontend dengan proxy API
+npm --prefix frontend run dev
+```
+
+Mode pengembangan tersedia di `http://127.0.0.1:5173`; server aplikasi berjalan di `http://127.0.0.1:38741`. Untuk menyajikan UI production dari backend, jalankan `npm --prefix frontend install`, `npm --prefix frontend run build`, lalu buka `http://127.0.0.1:38741`. SQLite disimpan di direktori data lokal pengguna. `MUSE_HUB_DATA_DIR` dan `MUSE_HUB_BIND` dapat dipakai untuk mengubah lokasi data atau alamat bind.
 
 ## Struktur Repositori
 
