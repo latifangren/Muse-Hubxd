@@ -82,6 +82,22 @@ pub async fn launch_profile(
     Ok(Json(crate::profiles::launch(&state.db, id).await?))
 }
 
+#[derive(Deserialize)]
+pub struct OpenSurfaceRequest {
+    url: String,
+}
+
+pub async fn open_profile_surface(
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+    Json(input): Json<OpenSurfaceRequest>,
+) -> Result<Json<crate::profiles::Profile>, ApiError> {
+    validate_optional_web_url(&input.url)?;
+    Ok(Json(
+        crate::profiles::open_surface(&state.db, id, input.url.trim()).await?,
+    ))
+}
+
 #[derive(Debug, Serialize, FromRow)]
 pub struct Task {
     id: i64,
@@ -98,6 +114,11 @@ pub struct Task {
 
 fn validate_optional_web_url(value: &str) -> Result<(), ApiError> {
     let value = value.trim();
+    if value.len() > 2048 {
+        return Err(ApiError::BadRequest(
+            "URLs must be 2048 characters or fewer",
+        ));
+    }
     if !value.is_empty()
         && !value.to_ascii_lowercase().starts_with("https://")
         && !value.to_ascii_lowercase().starts_with("http://")

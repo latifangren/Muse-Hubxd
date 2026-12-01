@@ -35,6 +35,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             "/profiles/{id}/launch",
             axum::routing::post(api::launch_profile),
         )
+        .route(
+            "/profiles/{id}/open",
+            axum::routing::post(api::open_profile_surface),
+        )
         .route("/tasks", get(api::list_tasks).post(api::create_task))
         .route("/tasks/{id}", axum::routing::put(api::update_task))
         .route(

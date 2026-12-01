@@ -106,6 +106,7 @@ Aplikasi dibangun sebagai satu binary mandiri dengan backend Rust (Axum, Tokio, 
    - Menyimpan metadata profil: nama, tujuan, path data, dan PID terakhir yang diamati. Direktori profil tidak dapat dihapus melalui Hub.
    - Menemukan Chrome melalui jalur instalasi standar atau `PATH`; pengguna dapat menetapkan executable dengan `MUSE_HUB_CHROME_PATH`.
    - Meluncurkan Chrome tanpa `--remote-debugging-port` dan menampilkan status berdasarkan PID serta argumen `--user-data-dir` yang cocok.
+   - Membuka surface task dengan mengirim URL HTTP(S) ke profil terhubung, termasuk saat profil sudah berjalan.
 
 2. **Task Planner & Queue**
    - Menyusun task terstruktur: judul, profil, surface web/URL terkait, catatan progres, dan tautan artefak.
@@ -118,6 +119,7 @@ Aplikasi dibangun sebagai satu binary mandiri dengan backend Rust (Axum, Tokio, 
 4. **Unified Workspace Dashboard**
    - Menyajikan kartu profil Chrome untuk peluncuran sekali klik.
    - Menampilkan papan antrean tugas dan panel review yang sedang menunggu tindakan.
+   - Detail task menyediakan aksi cepat untuk membuka profil dan surface yang terkait. Tanpa profil terkait, surface dibuka di tab baru.
    - UI lokal satu origin untuk task queue, status review, dan peluncuran profil. Akses atau interaksi langsung oleh Muse dari Chrome lokal belum diverifikasi dan termasuk pemeriksaan T0.7.
 
 ---

@@ -65,11 +65,13 @@
 **Selesai jika:** alur `planned` ke `in_progress`, review pending, keputusan approve/reject, lalu `done` dapat dicatat; seluruhnya bertahan di SQLite; dan server menolak menandai task selesai jika ada review pending.
 
 
-## Fase 4 — Penggunaan attended dan penyempurnaan
+## Fase 4 — Penggunaan attended dan penyempurnaan (berlangsung)
 
-- Hubungkan task dengan tautan cepat untuk membuka profil dan web surface terkait.
-- Uji alur penuh bersama pemilik: rencana -> buka profil/surface -> Muse mengerjakan melalui chat -> catat hasil -> review manual.
-- Sempurnakan onboarding, error states, backup/restore metadata, dan dokumentasi operasi berdasarkan hasil penggunaan.
+- Aksi cepat pada detail task membuka profil terhubung dan dapat membuka web surface menggunakan profil itu. Tanpa profil terkait, surface dibuka di tab browser baru.
+- Berikutnya, uji alur penuh bersama pemilik: rencana -> buka profil/surface -> Muse mengerjakan melalui chat -> catat hasil -> review manual.
+- Setelah uji tersebut, sempurnakan onboarding, error states, backup/restore metadata, dan dokumentasi operasi berdasarkan penggunaan nyata.
+
+**Status:** Aksi cepat profil/surface telah ditambahkan. Alur attended end-to-end, backup/restore metadata, dan penyempurnaan operasional belum diverifikasi.
 
 **Selesai jika:** satu alur kerja nyata dapat dijalankan dan ditinjau dari Hub tanpa mengklaim kontrol atau observabilitas yang tidak tersedia.
 

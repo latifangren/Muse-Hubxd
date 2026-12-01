@@ -232,6 +232,25 @@ export default function App() {
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not launch Chrome.'); }
   }
 
+  async function openTaskSurface(task: Task) {
+    const url = task.target_surface_url.trim();
+    if (!url) return;
+    setError('');
+    if (task.profile_id === null) {
+      window.open(url, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    try {
+      await api<Profile>(`/api/profiles/${task.profile_id}/open`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url }),
+      });
+      await loadProfiles();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not open the surface in its Chrome profile.');
+    }
+  }
+
   const pendingReviews = reviews.filter((review) => review.status === 'pending');
   const activeCount = tasks.filter((task) => task.status === 'in_progress').length;
   const reviewCount = tasks.filter((task) => task.status === 'awaiting_review').length;
@@ -254,7 +273,7 @@ export default function App() {
           <button className={`nav-item ${view === 'profiles' ? 'selected' : ''}`} onClick={() => setView('profiles')}><span className="nav-icon">◫</span>Browser profiles<span className="nav-count">{profiles.length}</span></button>
           <button className={`nav-item ${view === 'reviews' ? 'selected' : ''}`} onClick={() => setView('reviews')}><span className="nav-icon">◷</span>Review gate<span className="nav-count">{pendingReviews.length}</span></button>
         </nav>
-        <div className="sidebar-bottom"><span className="local-indicator"><i />Local workspace</span><span className="sidebar-version">Workspace · Phase 3</span></div>
+        <div className="sidebar-bottom"><span className="local-indicator"><i />Local workspace</span><span className="sidebar-version">Workspace · Phase 4</span></div>
       </aside>
 
       <main className="main-content" id="home">
@@ -278,7 +297,7 @@ export default function App() {
                 <div className="table-wrap"><table><thead><tr><th>Task</th><th>Profile / surface</th><th>Status</th><th>Updated</th><th>Details</th></tr></thead><tbody>{filteredTasks.map((task) => (
                   <tr key={task.id} className={selectedTaskId === task.id ? 'selected-task-row' : ''}>
                     <td><button className="task-open-button" type="button" onClick={() => { setSelectedTaskId(selectedTaskId === task.id ? null : task.id); setEditingTaskId(null); }}>{task.title}</button>{task.notes && <span className="task-notes">{task.notes}</span>}</td>
-                    <td><span className="profile-chip">{profiles.find((profile) => profile.id === task.profile_id)?.name ?? 'No profile'}</span>{task.target_surface_url && <a className="surface-url" href={task.target_surface_url} target="_blank" rel="noreferrer">{task.target_surface_url}</a>}</td>
+                    <td><span className="profile-chip">{profiles.find((profile) => profile.id === task.profile_id)?.name ?? 'No profile'}</span>{task.target_surface_url && <button className="surface-url surface-url-button" type="button" onClick={() => void openTaskSurface(task)} title="Open this surface using the linked profile">{task.target_surface_url}</button>}</td>
                     <td><select className={`status-select ${task.status}`} aria-label={`Status for ${task.title}`} value={task.status} onChange={(event) => void changeStatus(task, event.target.value as TaskStatus)}>{statusOptions.map((status) => <option key={status} value={status} disabled={status === 'awaiting_review'}>{statusLabels[status]}</option>)}</select><small className="status-source-label">{task.status_source.replace('_', ' ')}</small></td>
                     <td className="date-cell">{new Date(`${task.updated_at.replace(' ', 'T')}Z`).toLocaleDateString()}</td>
                     <td><button className="text-button" type="button" onClick={() => { setSelectedTaskId(task.id); setEditingTaskId(null); }}>Open ↗</button></td>
@@ -295,8 +314,8 @@ export default function App() {
                   <label htmlFor="edit-task-artifact">Artifact link</label><input id="edit-task-artifact" type="url" value={editArtifact} onChange={(event) => setEditArtifact(event.target.value)} maxLength={2048} />
                   <button className="primary-button" type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save details'}</button><button className="secondary-button" type="button" onClick={() => setEditingTaskId(null)}>Cancel</button>
                 </form> : <>
-                  <div className="task-detail-actions"><button className="secondary-button" type="button" onClick={() => startTaskEdit(selectedTask)}>Edit details</button><span className={`status-pill ${selectedTask.status}`}>{statusLabels[selectedTask.status]} · {selectedTask.status_source.replace('_', ' ')}</span></div>
-                  {selectedTask.target_surface_url && <p className="detail-line"><strong>Surface</strong><a href={selectedTask.target_surface_url} target="_blank" rel="noreferrer">{selectedTask.target_surface_url}</a></p>}
+                  <div className="task-detail-actions"><div className="task-launch-actions"><button className="secondary-button" type="button" onClick={() => startTaskEdit(selectedTask)}>Edit details</button>{selectedTask.profile_id !== null && <button className="secondary-button" type="button" onClick={() => { const profile = profiles.find((item) => item.id === selectedTask.profile_id); if (profile) void launchProfile(profile); }}>Open profile</button>}{selectedTask.target_surface_url && <button className="secondary-button" type="button" onClick={() => void openTaskSurface(selectedTask)}>{selectedTask.profile_id !== null ? 'Open surface in profile' : 'Open surface'}</button>}</div><span className={`status-pill ${selectedTask.status}`}>{statusLabels[selectedTask.status]} · {selectedTask.status_source.replace('_', ' ')}</span></div>
+                  {selectedTask.target_surface_url && <p className="detail-line"><strong>Surface</strong><span>{selectedTask.target_surface_url}</span></p>}
                   {selectedTask.artifact_url && <p className="detail-line"><strong>Artifact</strong><a href={selectedTask.artifact_url} target="_blank" rel="noreferrer">{selectedTask.artifact_url}</a></p>}
                   {selectedTask.notes && <p className="detail-notes">{selectedTask.notes}</p>}
                   <form className="review-request-form" onSubmit={requestReview}><h3>Request a review</h3><label htmlFor="review-action">Action for approval</label><input id="review-action" value={reviewAction} onChange={(event) => setReviewAction(event.target.value)} maxLength={200} required /><label htmlFor="review-preview">Content preview</label><textarea id="review-preview" value={reviewPreview} onChange={(event) => setReviewPreview(event.target.value)} placeholder="Paste the draft or describe what will be submitted" rows={3} maxLength={5000} /><button className="secondary-button" type="submit" disabled={saving || selectedTask.status === 'done' || selectedTask.status === 'cancelled' || selectedTask.status === 'failed'}>{saving ? 'Saving…' : 'Send to review gate'}</button></form>

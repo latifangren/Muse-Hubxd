@@ -172,6 +172,18 @@ pub fn chrome_info() -> ChromeInfo {
 }
 
 pub async fn launch(db: &sqlx::SqlitePool, id: i64) -> Result<Profile, ApiError> {
+    launch_with_url(db, id, None).await
+}
+
+pub async fn open_surface(db: &sqlx::SqlitePool, id: i64, url: &str) -> Result<Profile, ApiError> {
+    launch_with_url(db, id, Some(url)).await
+}
+
+async fn launch_with_url(
+    db: &sqlx::SqlitePool,
+    id: i64,
+    url: Option<&str>,
+) -> Result<Profile, ApiError> {
     let row = sqlx::query_as::<_, ProfileRow>("SELECT * FROM profiles WHERE id = ?")
         .bind(id)
         .fetch_optional(db)
@@ -184,22 +196,34 @@ pub async fn launch(db: &sqlx::SqlitePool, id: i64) -> Result<Profile, ApiError>
             "profile data directory is missing; recreate this profile",
         ));
     }
-    if row
+    let is_running = row
         .last_known_pid
         .and_then(|pid| u32::try_from(pid).ok())
         .map(Pid::from_u32)
-        .is_some_and(|pid| process_matches_profile(pid, &profile_path))
-    {
+        .is_some_and(|pid| process_matches_profile(pid, &profile_path));
+    if is_running && url.is_none() {
         return Ok(row.into_view(true));
     }
     let (chrome_path, _) = resolve_chrome().ok_or(ApiError::ServiceUnavailable(
         "Chrome was not found. Set MUSE_HUB_CHROME_PATH to the browser executable.",
     ))?;
-    let child = Command::new(chrome_path)
+    let mut command = Command::new(chrome_path);
+    command
         .arg(format!("--user-data-dir={}", profile_path.display()))
-        .arg("--no-first-run")
+        .arg("--no-first-run");
+    if let Some(url) = url {
+        command.arg(url);
+    }
+    let child = command
         .spawn()
         .map_err(|error| ApiError::Internal(error.into()))?;
+    if is_running {
+        tokio::task::spawn_blocking(move || {
+            let mut child = child;
+            let _ = child.wait();
+        });
+        return Ok(row.into_view(true));
+    }
     let pid = i64::from(child.id());
     tokio::task::spawn_blocking(move || {
         let mut child = child;
@@ -207,7 +231,11 @@ pub async fn launch(db: &sqlx::SqlitePool, id: i64) -> Result<Profile, ApiError>
     });
     let row = sqlx::query_as::<_, ProfileRow>(
         "UPDATE profiles SET last_known_pid = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? RETURNING *",
-    ).bind(pid).bind(id).fetch_one(db).await?;
+    )
+    .bind(pid)
+    .bind(id)
+    .fetch_one(db)
+    .await?;
     Ok(row.into_view(true))
 }
 
