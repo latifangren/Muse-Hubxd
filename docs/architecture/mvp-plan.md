@@ -44,7 +44,7 @@ Aplikasi dibangun sebagai satu binary mandiri dengan backend Rust (Axum, Tokio, 
 - Mengelola direktori profil Chrome (`UserDataDir`) agar sesi login tiap akun (FB, IG, marketplace, AI Studio, GitHub) terisolasi penuh dan tidak saling menimpa cookie.
 - Menyediakan antarmuka lokal untuk membuat profil, meluncurkan browser, dan memantau status hidup proses browser (PID).
 - Menyediakan antarmuka Task Planner & Queue untuk menyusun rencana kerja, mencatat status tugas (planned, in-progress, awaiting-review, done, failed, cancelled), serta menyimpan catatan hasil dan tautan artefak.
-- Menyediakan Review Gate untuk memberi persetujuan manual (approve/reject) sebelum aksi berisiko dijalankan di web surface.
+- Menyediakan Review Gate untuk memberi checkpoint persetujuan manual pemilik atas draf aksi (misalnya publikasi konten). Review Gate mencatat keputusan di Hub; ia tidak memblokir atau mengendalikan eksekusi pada situs eksternal.
 - Memungkinkan Muse membuka dashboard Hub via web lokal (`http://localhost:<port>`) di Chrome untuk membaca antrean tugas atau memperbarui catatan progres secara langsung.
 - Menyimpan seluruh konfigurasi profil, antrean tugas, dan riwayat persetujuan secara lokal di database SQLite.
 
@@ -73,7 +73,7 @@ Aplikasi dibangun sebagai satu binary mandiri dengan backend Rust (Axum, Tokio, 
 >
 > **What:** Setiap persona atau peruntukan akun menggunakan direktori data terpisah melalui argumen `--user-data-dir` pada Chrome.
 >
-> **Why:** Menjamin isolasi penuh sesi login Facebook, Instagram, Google AI Studio, dan akun lainnya tanpa risiko konflik cookie atau logout massal.
+> **Why:** Memisahkan cookie, local storage, dan data sesi browser di disk antarprofil. Ini tidak menjamin pemisahan identitas akun di sisi layanan web.
 >
 > **Alternatif:** Menggunakan profile switcher bawaan Chrome dalam satu data-dir tunggal. Pilihan ini ditolak karena rentan bentrok proses (profile lock) dan sulit dikontrol secara terprogram.
 >
@@ -81,7 +81,7 @@ Aplikasi dibangun sebagai satu binary mandiri dengan backend Rust (Axum, Tokio, 
 
 > **Why & What: Pembedaan Status Tercatat vs Teramati**
 >
-> **What:** Model data tugas menyertakan atribut sumber status (`source: manual | observed`) untuk membedakan apakah perubahan status dicatat oleh manusia/agen atau terdeteksi oleh sistem liveness proses.
+> **What:** Model data tugas menyertakan sumber status (`manual`, `agent_reported`, `observed`) untuk membedakan catatan pemilik, laporan agen, dan pengamatan sistem.
 >
 > **Why:** Menjaga kejujuran sistem agar dashboard tidak pernah memalsukan telemetri yang sebenarnya tidak didukung jalur resmi.
 >
@@ -108,18 +108,17 @@ Aplikasi dibangun sebagai satu binary mandiri dengan backend Rust (Axum, Tokio, 
    - Meluncurkan Chrome tanpa `--remote-debugging-port` dan menampilkan status berdasarkan PID serta argumen `--user-data-dir` yang cocok.
 
 2. **Task Planner & Queue**
-   - Menyusun daftar tugas terstruktur: judul, profil target, surface web/URL terkait, prioritas, dan catatan detail.
-   - Mengelola alur status tugas: `planned` -> `in-progress` -> `awaiting-review` -> `done` (atau `failed` / `cancelled`).
-   - Mencatat log aktivitas dan tautan artefak yang dihasilkan selama pengerjaan.
+   - Menyusun task terstruktur: judul, profil, surface web/URL terkait, catatan progres, dan tautan artefak.
+   - Menggunakan status `planned`, `in_progress`, `awaiting_review`, `done`, `failed`, atau `cancelled`; sumber status dicatat sebagai `manual`, `agent_reported`, atau `observed`.
+   - Mencatat log aktivitas. `awaiting_review` hanya dicapai melalui permintaan review; status `done` ditolak selama masih ada review pending.
 
 3. **Review Gate**
-   - Antarmuka persetujuan untuk setiap aksi yang membutuhkan konfirmasi pemilik (misalnya: draf postingan media sosial, penghapusan data, atau eksekusi perintah penting).
-   - Mencatat riwayat persetujuan: siapa yang menyetujui, catatan review, dan stempel waktu.
+   - Menyimpan status review, pratinjau, catatan keputusan, dan stempel waktu. Dalam MVP lokal satu pemilik, keputusan ini adalah catatan/checkpoint; Hub tidak dapat memaksa situs eksternal menunggu persetujuan.
 
 4. **Unified Workspace Dashboard**
    - Menyajikan kartu profil Chrome untuk peluncuran sekali klik.
    - Menampilkan papan antrean tugas dan panel review yang sedang menunggu tindakan.
-   - Dapat diakses oleh pemilik repo maupun dibuka oleh Muse di Chrome lokal (`http://localhost:<port>`).
+   - UI lokal satu origin untuk task queue, status review, dan peluncuran profil. Akses atau interaksi langsung oleh Muse dari Chrome lokal belum diverifikasi dan termasuk pemeriksaan T0.7.
 
 ---
 
@@ -154,46 +153,28 @@ Aplikasi dibangun sebagai satu binary mandiri dengan backend Rust (Axum, Tokio, 
    - `reviewer_notes`: catatan masukan dari pemilik saat review.
    - `reviewed_at`, `created_at`: stempel waktu.
 
+4. **Tabel `task_activity`**
+   - `id`, `task_id`, `activity_type`: identitas, task terkait, dan jenis event.
+   - `from_status`, `to_status`: perubahan status jika event berkaitan dengan status.
+   - `source`: asal status (`manual`, `agent_reported`, `observed`).
+   - `details`, `created_at`: catatan event dan stempel waktu.
+
+   Satu task hanya dapat memiliki satu review pending pada satu waktu; constraint SQLite menegakkan aturan ini.
+
 ---
 
 ## 7. Tahapan Implementasi
 
-Rencana fase operasional, hasil setiap fase, keputusan kerja awal, dan kriteria penyelesaian dipelihara di [Roadmap Implementasi](implementation-roadmap.md). Rincian validasi Tahap 0 di bawah ini menjadi matriks uji dan dicatat hasilnya di dokumen baseline.
+Rencana fase yang menjadi sumber kebenaran, termasuk hasil verifikasi dan kriteria selesai, ada di [Roadmap Implementasi](implementation-roadmap.md). Ringkasannya:
 
-### Tahap 0: Validasi Mekanika Profil dan Alur Kerja Attended
-Tahap ini berupa program pengujian singkat (1-2 hari) untuk memastikan asumsi dasar di lapangan:
-- **T0.1 — Dua Profil × Dua Akun Muse:** Pasang ekstensi Muse di profil kedua (profil terpisah), login dengan akun Muse kedua, dan verifikasi bahwa interaksi dapat berjalan bergantian tanpa konflik sesi.
-- **T0.2 — Isolasi Sesi & Profile Lock Chrome:** Uji login akun media sosial berbeda di dua profil dengan `--user-data-dir` terpisah, sekaligus amati perilaku singleton Chrome jika profil yang sama dibuka dua kali.
-- **T0.3 — Instalasi Ekstensi ke Profil Baru:** Dokumentasikan alur manual pemasangan ekstensi Muse di profil fresh untuk mengetahui langkah yang memerlukan interaksi pengguna.
-- **T0.4 — Investigasi Blokir muse.ai di Profil Utama:** Identifikasi ekstensi penyebab error `ERR_BLOCKED_BY_CLIENT` di profil utama agar profil operasional Muse tidak terganggu.
-- **T0.5 — Baseline Tugas Attended:** Lakukan satu siklus tugas nyata (Owner instruksi di chat -> Muse eksekusi di tab browser -> Review Gate oleh owner sebelum aksi sensitif -> catat observasi hasil).
-- **T0.6 — Sanity Check Web Surface:** Buka `openbot.run/app`, Remotion lokal, dan Google AI Studio di tab Chrome untuk mengonfirmasi bahwa seluruhnya dapat diakses agen sebagai surface web standar.
-- **T0.7 — Akses Web UI Lokal oleh Muse:** Uji kemampuan Muse membuka dan berinteraksi dengan antarmuka web lokal (`http://localhost:<port>`) guna memastikan apakah Muse dapat membaca dan memperbarui task queue secara langsung.
-- **Keluaran:** Dokumen riset di `docs/research/workspace-orchestration-baseline.md`.
+- **Fase 0 — Validasi operasional:** menguji isolasi profil, ekstensi Muse, akses web surface, serta batas alur attended. Sebagian pemeriksaan dua akun masih tertunda.
+- **Fase 1 — Fondasi:** layanan Rust/Axum, UI React/TypeScript, API lokal, dan SQLite. Selesai.
+- **Fase 2 — Chrome Profile Manager:** direktori profil terisolasi, penemuan dan peluncuran Chrome, serta status proses. Selesai; login akun berbeda belum diuji.
+- **Fase 3 — Task Planner dan Review Gate:** queue, activity log, edit task, dan keputusan review. Selesai.
+- **Fase 4 — Penggunaan attended:** jalankan satu alur nyata bersama pemilik, lalu rapikan onboarding dan operasi berdasarkan hasilnya.
+- **Fase 5 — Rilis lokal:** build target, panduan instalasi/pembaruan, dan pemulihan data.
 
-### Tahap 1: Fondasi Layanan dan Penyimpanan
-- Inisialisasi backend Rust dengan Axum dan Tokio.
-- Inisialisasi frontend TypeScript dengan Vite dan React.
-- Setup database SQLite dengan migrasi untuk tabel `profiles`, `tasks`, dan `reviews`, beserta data contoh awal.
-- Implementasikan server berkas statis agar Rust menyajikan build frontend dari satu origin lokal.
-- **Selesai jika:** Layanan Rust berjalan di localhost, menyajikan dashboard frontend, dan sukses membaca serta menulis data profil/tugas ke SQLite.
-
-### Tahap 2: Manajemen Profil Chrome
-- Implementasikan fungsi Rust untuk membuat folder profil dan meluncurkan proses Chrome dengan argumen `--user-data-dir`.
-- Tambahkan pelacakan proses liveness menggunakan PID untuk mendeteksi kapan jendela browser terbuka dan tertutup.
-- Sediakan antarmuka dashboard untuk menambah profil, memilih direktori, dan tombol peluncur profil sekali klik.
-- **Selesai jika:** Pengguna dapat membuat dua profil berbeda dari UI dan meluncurkannya secara independen dengan status aktif/non-aktif yang akurat.
-
-### Tahap 3: Task Planner, Queue, dan Review Gate
-- Bangun antarmuka kanban atau daftar tugas untuk merencanakan dan mengantrekan pekerjaan.
-- Implementasikan panel Review Gate di frontend untuk persetujuan manual draf aksi.
-- Sediakan endpoint REST yang mudah diakses (dan jika relevan dapat dibuka oleh Muse di browser lokal) untuk memperbarui status dan catatan tugas.
-- **Selesai jika:** Siklus pencatatan tugas dari `planned` hingga `done` dan persetujuan aksi melalui Review Gate berfungsi penuh di UI.
-
-### Tahap 4: Penyempurnaan Alur Kolaborasi
-- Dukung pencatatan alur tugas berantai (misal riset di AI Studio, pengolahan bahan, dan draf publikasi).
-- Sediakan integrasi tampilan tab atau tautan cepat ke web surface (OpenBot, Remotion, media sosial) langsung dari kartu tugas terkait.
-- Uji alur kerja end-to-end secara attended bersama pemilik repo.
+Muse Hub tetap mencatat pekerjaan dan membuka browser profile/surface; pemilik memberi instruksi ke Muse melalui chat. Hub belum mengorkestrasi agen atau menjalankan rangkaian task otomatis.
 
 ---
 
@@ -207,6 +188,8 @@ Tahap ini berupa program pengujian singkat (1-2 hari) untuk memastikan asumsi da
    Sistem dilarang mencatat token rahasia, kunci API eksternal, atau informasi sesi pribadi ke dalam file log.
 4. **Keamanan Jaringan Browser:**
    Chrome diluncurkan tanpa port debugging CDP terbuka secara default untuk mencegah potensi kendali tanpa autentikasi di jaringan lokal.
+5. **Batas API lokal:**
+   API MVP belum memiliki autentikasi dan hanya aman untuk bind loopback (`127.0.0.1`). Jangan expose ke LAN atau internet; Review Gate tidak menjadi kontrol akses teknis pada situs eksternal.
 
 ---
 
@@ -215,14 +198,14 @@ Tahap ini berupa program pengujian singkat (1-2 hari) untuk memastikan asumsi da
 - Pengguna dapat menjalankan satu aplikasi binary Muse Hub di mesin lokal.
 - Pengguna dapat membuat dan membuka minimal dua profil Chrome terisolasi langsung dari dashboard Muse Hub.
 - Status proses browser (aktif atau tidak aktif berdasarkan PID) tampil akurat di antarmuka.
-- Pengguna dapat membuat antrean rencana tugas, memilih profil dan URL web surface terkait, serta memperbarui statusnya.
-- Alur persetujuan aksi di Review Gate berfungsi untuk menyetujui atau menolak draf aksi.
-- Riwayat tugas, status review, dan konfigurasi profil tersimpan secara persisten di database SQLite.
+- Pemilik dapat membuat task, mengaitkannya ke profil/surface, mengubah catatan, dan menyimpan tautan artefak.
+- Pemilik dapat merekam sumber perubahan status, melihat activity log, dan meminta review dengan pratinjau konten.
+- Pemilik dapat approve/reject review dengan catatan; semua keputusan tersimpan dengan waktu di SQLite.
+- Backend menolak status `done` saat review task masih pending. Review Gate mencatat keputusan tetapi tidak mengontrol aksi di layanan web eksternal.
 
 ---
 
-## 10. Pertanyaan Terbuka untuk Pemilik Repo
+## 10. Validasi Operasional yang Masih Terbuka
 
-1. Di mana lokasi folder default yang paling nyaman di komputermu untuk menyimpan direktori profil Chrome (misalnya di dalam subfolder proyek `data/profiles/` atau di direktori pengguna `AppData/Local/MuseHub/`)?
-2. Bagaimana preferensi tampilan utama untuk Task Planner: model papan kartu (kanban board) atau model daftar tabel terstruktur?
-3. Untuk pengujian awal Tahap 0, apakah profil pengujian kedua ingin langsung menggunakan profil yang sudah ada (misal akun Google lain) atau membuat profil kosong baru?
+1. Untuk uji T0.1, apakah profil Muse kedua akan memakai akun yang sudah ada atau akun baru? Kedua jalur perlu diuji dengan profil Chrome terisolasi; login dan persistensi sesi belum menjadi hasil Phase 2.
+2. Dapatkah Muse membaca dan memperbarui UI lokal Muse Hub dari browser? Sampai uji T0.7 dilakukan, perubahan status tetap dicatat oleh pemilik melalui UI.

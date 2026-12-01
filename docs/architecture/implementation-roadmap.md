@@ -1,6 +1,6 @@
 # Roadmap Implementasi Muse Hub
 
-**Status:** Fase 1 dan implementasi Fase 2 selesai. Verifikasi login akun terpisah pada dua profil masih menjadi langkah operasional Fase 0. Fase dijalankan berurutan; setiap fase berakhir dengan kriteria yang bisa diperiksa sebelum scope berikutnya dimulai.
+**Status:** Fase 1–3 selesai. Verifikasi login akun terpisah pada dua profil masih menjadi langkah operasional Fase 0. Fase dijalankan berurutan; setiap fase berakhir dengan kriteria yang bisa diperiksa sebelum scope berikutnya dimulai.
 
 ## Prinsip dan keputusan kerja
 
@@ -51,14 +51,19 @@
 
 **Selesai jika:** beberapa profil punya direktori data terpisah, dapat dibuat dan diubah dari UI, diluncurkan secara independen, dan status aktif berasal dari proses Chrome yang cocok dengan profil terdaftar.
 
-## Fase 3 — Task Planner, Queue, dan Review Gate
+## Fase 3 — Task Planner, Queue, dan Review Gate (implementasi selesai)
 
-- Lengkapi daftar task, filter/status, catatan progres, profil/surface terkait, dan tautan artefak.
-- Catat sumber perubahan status (`manual`, `agent_reported`, `observed`) dan riwayat aktivitas.
-- Tambahkan permintaan review, pratinjau konten, approve/reject, dan jejak audit.
-- Validasi tugas tidak bisa ditandai `done` melalui keputusan review yang masih pending jika alur memerlukan persetujuan.
+- Tambahkan pencarian dan filter task berdasarkan status/profil, pengaitan profil dan surface, serta pengeditan konteks, catatan progres, dan tautan artefak.
+- Catat setiap pembuatan task, perubahan detail/status, serta keputusan review pada tabel aktivitas. Sumber status dibatasi ke `manual`, `agent_reported`, atau `observed`.
+- Tambahkan permintaan review dengan pratinjau konten, approve/reject, catatan reviewer, waktu keputusan, dan daftar review yang masih menunggu.
+- Satu task hanya boleh memiliki satu review pending. Permintaan review memindahkan task ke `awaiting_review`; keputusan review mengembalikannya ke `in_progress` agar pekerjaan dapat dilanjutkan.
+- Backend menolak perubahan langsung ke `awaiting_review` tanpa permintaan review dan menolak `done` selama masih ada review pending.
+- UI menyediakan pengubahan status task dan mengirimkan sumber status yang dipilih. Hub tidak mengeksekusi task atau aksi review secara otomatis.
 
-**Selesai jika:** alur `planned` sampai `done` dapat dicatat dan aksi yang memerlukan review memiliki keputusan serta catatan yang persisten.
+**Hasil Fase 3:** Migrasi `0002_task_activity.sql`, API update task/status, activity log, dan keputusan review, serta UI queue/filter/editor/riwayat/Review Gate tersedia. `cargo check` dan `npm --prefix frontend run build` lulus tanpa warning. Smoke test pada database sementara membuktikan: permintaan review mengubah status menjadi `awaiting_review`; percobaan `done` saat pending ditolak HTTP 409; satu task tidak dapat membuat review pending kedua; keputusan approve maupun reject tersimpan beserta catatan dan mengembalikan task ke `in_progress`; setelah review diselesaikan, task dapat ditandai `done`. API/UI menampilkan activity log sesuai event; database sementara dibersihkan.
+
+**Selesai jika:** alur `planned` ke `in_progress`, review pending, keputusan approve/reject, lalu `done` dapat dicatat; seluruhnya bertahan di SQLite; dan server menolak menandai task selesai jika ada review pending.
+
 
 ## Fase 4 — Penggunaan attended dan penyempurnaan
 

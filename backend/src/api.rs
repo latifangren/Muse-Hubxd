@@ -5,7 +5,7 @@ use axum::{
     response::IntoResponse,
 };
 use serde::{Deserialize, Serialize};
-use sqlx::FromRow;
+use sqlx::{FromRow, Sqlite, Transaction};
 
 use crate::AppState;
 
@@ -96,6 +96,17 @@ pub struct Task {
     updated_at: String,
 }
 
+fn validate_optional_web_url(value: &str) -> Result<(), ApiError> {
+    let value = value.trim();
+    if !value.is_empty()
+        && !value.to_ascii_lowercase().starts_with("https://")
+        && !value.to_ascii_lowercase().starts_with("http://")
+    {
+        return Err(ApiError::BadRequest("URLs must use http or https"));
+    }
+    Ok(())
+}
+
 #[derive(Deserialize)]
 pub struct NewTask {
     title: String,
@@ -121,11 +132,87 @@ pub async fn create_task(
     if title.is_empty() {
         return Err(ApiError::BadRequest("title is required"));
     }
-    let row = sqlx::query_as::<_, Task>(
+    validate_optional_web_url(&input.target_surface_url)?;
+    let mut tx = state.db.begin().await?;
+    let task = sqlx::query_as::<_, Task>(
         "INSERT INTO tasks (title, profile_id, target_surface_url, notes) VALUES (?, ?, ?, ?) RETURNING *",
-    ).bind(title).bind(input.profile_id).bind(input.target_surface_url.trim())
-        .bind(input.notes.trim()).fetch_one(&state.db).await?;
-    Ok((StatusCode::CREATED, Json(row)))
+    )
+    .bind(title)
+    .bind(input.profile_id)
+    .bind(input.target_surface_url.trim())
+    .bind(input.notes.trim())
+    .fetch_one(&mut *tx)
+    .await?;
+    record_activity(
+        &mut tx,
+        task.id,
+        "task_created",
+        None,
+        Some(&task.status),
+        "manual",
+        "Task added to queue",
+    )
+    .await?;
+    tx.commit().await?;
+    Ok((StatusCode::CREATED, Json(task)))
+}
+
+#[derive(Deserialize)]
+pub struct TaskUpdate {
+    title: String,
+    profile_id: Option<i64>,
+    target_surface_url: String,
+    notes: String,
+    artifact_url: String,
+}
+
+pub async fn update_task(
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+    Json(input): Json<TaskUpdate>,
+) -> Result<Json<Task>, ApiError> {
+    let title = input.title.trim();
+    if title.is_empty() {
+        return Err(ApiError::BadRequest("title is required"));
+    }
+    validate_optional_web_url(&input.target_surface_url)?;
+    validate_optional_web_url(&input.artifact_url)?;
+    let mut tx = state.db.begin().await?;
+    let old = sqlx::query_as::<_, Task>("SELECT * FROM tasks WHERE id = ?")
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    let task = sqlx::query_as::<_, Task>(
+        "UPDATE tasks SET title = ?, profile_id = ?, target_surface_url = ?, notes = ?, artifact_url = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? RETURNING *",
+    )
+    .bind(title)
+    .bind(input.profile_id)
+    .bind(input.target_surface_url.trim())
+    .bind(input.notes.trim())
+    .bind(input.artifact_url.trim())
+    .bind(id)
+    .fetch_one(&mut *tx)
+    .await?;
+    if old.title != task.title
+        || old.profile_id != task.profile_id
+        || old.target_surface_url != task.target_surface_url
+        || old.notes != task.notes
+        || old.artifact_url != task.artifact_url
+    {
+        record_activity(
+            &mut tx,
+            id,
+            "task_details_updated",
+            Some(&old.status),
+            Some(&task.status),
+            "manual",
+            "Task details updated",
+        )
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(Json(task))
 }
 
 #[derive(Deserialize)]
@@ -133,6 +220,8 @@ pub struct TaskStatusUpdate {
     status: String,
     #[serde(default = "manual_source")]
     status_source: String,
+    #[serde(default)]
+    details: String,
 }
 
 fn manual_source() -> String {
@@ -158,11 +247,101 @@ pub async fn update_task_status(
     {
         return Err(ApiError::BadRequest("invalid task status or status_source"));
     }
-    let row = sqlx::query_as::<_, Task>(
-        "UPDATE tasks SET status = ?, status_source = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? RETURNING *",
-    ).bind(input.status).bind(input.status_source).bind(id).fetch_optional(&state.db).await?
+    if input.status == "awaiting_review" {
+        return Err(ApiError::BadRequest(
+            "create a review request to move a task into review",
+        ));
+    }
+
+    let mut tx = state.db.begin().await?;
+    let old = sqlx::query_as::<_, Task>("SELECT * FROM tasks WHERE id = ?")
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?
         .ok_or(ApiError::NotFound)?;
-    Ok(Json(row))
+    if input.status == "done" {
+        let pending: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM reviews WHERE task_id = ? AND status = 'pending'",
+        )
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await?;
+        if pending > 0 {
+            return Err(ApiError::Conflict(
+                "resolve the pending review before marking this task done",
+            ));
+        }
+    }
+    let task = sqlx::query_as::<_, Task>(
+        "UPDATE tasks SET status = ?, status_source = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? RETURNING *",
+    )
+    .bind(&input.status)
+    .bind(&input.status_source)
+    .bind(id)
+    .fetch_one(&mut *tx)
+    .await?;
+    if old.status != task.status || old.status_source != task.status_source {
+        record_activity(
+            &mut tx,
+            id,
+            "status_changed",
+            Some(&old.status),
+            Some(&task.status),
+            &task.status_source,
+            input.details.trim(),
+        )
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(Json(task))
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct TaskActivity {
+    id: i64,
+    task_id: i64,
+    activity_type: String,
+    from_status: Option<String>,
+    to_status: Option<String>,
+    source: String,
+    details: String,
+    created_at: String,
+}
+
+pub async fn list_task_activity(
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<Json<Vec<TaskActivity>>, ApiError> {
+    let rows = sqlx::query_as::<_, TaskActivity>(
+        "SELECT task_activity.* FROM task_activity JOIN tasks ON tasks.id = task_activity.task_id WHERE task_id = ? ORDER BY task_activity.created_at, task_activity.id",
+    )
+    .bind(id)
+    .fetch_all(&state.db)
+    .await?;
+    Ok(Json(rows))
+}
+
+async fn record_activity(
+    tx: &mut Transaction<'_, Sqlite>,
+    task_id: i64,
+    activity_type: &str,
+    from_status: Option<&str>,
+    to_status: Option<&str>,
+    source: &str,
+    details: &str,
+) -> Result<(), ApiError> {
+    sqlx::query(
+        "INSERT INTO task_activity (task_id, activity_type, from_status, to_status, source, details) VALUES (?, ?, ?, ?, ?, ?)",
+    )
+    .bind(task_id)
+    .bind(activity_type)
+    .bind(from_status)
+    .bind(to_status)
+    .bind(source)
+    .bind(details)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -197,18 +376,47 @@ pub async fn create_review(
     State(state): State<AppState>,
     Json(input): Json<NewReview>,
 ) -> Result<(StatusCode, Json<Review>), ApiError> {
-    if input.action_type.trim().is_empty() {
+    let action_type = input.action_type.trim();
+    if action_type.is_empty() {
         return Err(ApiError::BadRequest("action_type is required"));
     }
-    let row = sqlx::query_as::<_, Review>(
+    let mut tx = state.db.begin().await?;
+    let task = sqlx::query_as::<_, Task>("SELECT * FROM tasks WHERE id = ?")
+        .bind(input.task_id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    if ["done", "failed", "cancelled"].contains(&task.status.as_str()) {
+        return Err(ApiError::Conflict(
+            "reopen the task before requesting another review",
+        ));
+    }
+    let review = sqlx::query_as::<_, Review>(
         "INSERT INTO reviews (task_id, action_type, payload_preview) VALUES (?, ?, ?) RETURNING *",
     )
     .bind(input.task_id)
-    .bind(input.action_type.trim())
+    .bind(action_type)
     .bind(input.payload_preview.trim())
-    .fetch_one(&state.db)
+    .fetch_one(&mut *tx)
     .await?;
-    Ok((StatusCode::CREATED, Json(row)))
+    let updated = sqlx::query_as::<_, Task>(
+        "UPDATE tasks SET status = 'awaiting_review', status_source = 'manual', updated_at = CURRENT_TIMESTAMP WHERE id = ? RETURNING *",
+    )
+    .bind(input.task_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    record_activity(
+        &mut tx,
+        input.task_id,
+        "review_requested",
+        Some(&task.status),
+        Some(&updated.status),
+        "manual",
+        action_type,
+    )
+    .await?;
+    tx.commit().await?;
+    Ok((StatusCode::CREATED, Json(review)))
 }
 
 #[derive(Deserialize)]
@@ -228,15 +436,54 @@ pub async fn decide_review(
             "review status must be approved or rejected",
         ));
     }
-    let row = sqlx::query_as::<_, Review>(
-        "UPDATE reviews SET status = ?, reviewer_notes = ?, reviewed_at = CURRENT_TIMESTAMP WHERE id = ? RETURNING *",
-    ).bind(input.status).bind(input.reviewer_notes.trim()).bind(id).fetch_optional(&state.db).await?
+    let mut tx = state.db.begin().await?;
+    let review = sqlx::query_as::<_, Review>("SELECT * FROM reviews WHERE id = ?")
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?
         .ok_or(ApiError::NotFound)?;
-    Ok(Json(row))
+    if review.status != "pending" {
+        return Err(ApiError::Conflict("this review has already been decided"));
+    }
+    let updated_review = sqlx::query_as::<_, Review>(
+        "UPDATE reviews SET status = ?, reviewer_notes = ?, reviewed_at = CURRENT_TIMESTAMP WHERE id = ? RETURNING *",
+    )
+    .bind(&input.status)
+    .bind(input.reviewer_notes.trim())
+    .bind(id)
+    .fetch_one(&mut *tx)
+    .await?;
+    let old_task = sqlx::query_as::<_, Task>("SELECT * FROM tasks WHERE id = ?")
+        .bind(review.task_id)
+        .fetch_one(&mut *tx)
+        .await?;
+    let task = sqlx::query_as::<_, Task>(
+        "UPDATE tasks SET status = CASE WHEN status = 'awaiting_review' THEN 'in_progress' ELSE status END, status_source = 'manual', updated_at = CURRENT_TIMESTAMP WHERE id = ? RETURNING *",
+    )
+    .bind(review.task_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    record_activity(
+        &mut tx,
+        review.task_id,
+        if input.status == "approved" {
+            "review_approved"
+        } else {
+            "review_rejected"
+        },
+        Some(&old_task.status),
+        Some(&task.status),
+        "manual",
+        input.reviewer_notes.trim(),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Json(updated_review))
 }
 
 pub enum ApiError {
     BadRequest(&'static str),
+    Conflict(&'static str),
     NotFound,
     ServiceUnavailable(&'static str),
     Internal(Box<dyn std::error::Error + Send + Sync>),
@@ -253,6 +500,7 @@ impl IntoResponse for ApiError {
     fn into_response(self) -> axum::response::Response {
         let (status, message) = match self {
             Self::BadRequest(message) => (StatusCode::BAD_REQUEST, message.to_owned()),
+            Self::Conflict(message) => (StatusCode::CONFLICT, message.to_owned()),
             Self::NotFound => (StatusCode::NOT_FOUND, "record not found".to_owned()),
             Self::ServiceUnavailable(message) => {
                 (StatusCode::SERVICE_UNAVAILABLE, message.to_owned())

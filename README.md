@@ -2,7 +2,7 @@
 
 Muse Hub adalah aplikasi web self-hosted yang dirancang sebagai pusat manajemen ruang kerja (workspace orchestrator), pengelola profil browser Chrome lokal, dan antrean tugas terarah untuk agen Muse.ai. Agen pelaksana utama adalah akun Muse.ai pengguna yang beroperasi di browser desktop melalui ekstensi Chrome resmi.
 
-> **Status:** Implementasi Fase 1 dan 2 selesai: fondasi lokal, task planner, serta pengelolaan profil Chrome sudah tersedia. Login akun dan pemasangan ekstensi masih perlu dilakukan manual.
+> **Status:** Fase 1–3 selesai: fondasi lokal, pengelolaan profil Chrome, task queue, riwayat aktivitas, dan Review Gate tersedia. Login akun terpisah dan pemasangan ekstensi masih dilakukan manual.
 
 ## Arah Sistem
 

@@ -36,10 +36,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             axum::routing::post(api::launch_profile),
         )
         .route("/tasks", get(api::list_tasks).post(api::create_task))
+        .route("/tasks/{id}", axum::routing::put(api::update_task))
         .route(
             "/tasks/{id}/status",
             axum::routing::patch(api::update_task_status),
         )
+        .route("/tasks/{id}/activity", get(api::list_task_activity))
         .route("/reviews", get(api::list_reviews).post(api::create_review))
         .route("/reviews/{id}", axum::routing::patch(api::decide_review))
         .with_state(state);
