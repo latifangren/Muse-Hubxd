@@ -17,4 +17,5 @@ Dokumen di dalam direktori ini mencakup rancangan arsitektur, catatan riset, dan
 
 - [MusangAPI / GemuseAPI](https://github.com/Gebang-Studio/MusangAPI): referensi gateway akun Muse.ai dan otomasi sesi.
 - [rust-anything](https://github.com/erkamyaman/rust-anything): referensi struktur organisasi kode Rust.
-- Google AI Studio: referensi platform riset eksternal (model frontier Gemini 4 dan agen Deep Research/Antigravity).
+- [OpenBot](https://github.com/nightly-labs/openbot): referensi workspace agent lokal dan pola interaksi melalui antarmuka; bukan basis kode atau dependensi Muse Hub.
+- Google AI Studio: referensi platform riset eksternal dan eksperimen agen.

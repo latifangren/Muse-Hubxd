@@ -14,7 +14,7 @@
 
 ## 1. Ringkasan Eksekutif
 
-Muse Hub adalah aplikasi web self-hosted yang dirancang sebagai pusat kendali (mission control) untuk mengelola multi-agent Muse.ai dan profil browser Chrome lokal. Setiap akun Muse.ai beroperasi sebagai agen mandiri yang memiliki lingkungan runtime Linux tersendiri (2 vCPU, 8GB RAM, 100GB disk) serta akses kendali ke browser desktop pengguna melalui ekstensi Chrome.
+Muse Hub adalah aplikasi web self-hosted yang dirancang sebagai pusat kendali (mission control) untuk mengelola agen Muse.ai dan profil browser Chrome lokal. Menurut informasi pemilik repo, akun Muse.ai yang digunakan memiliki lingkungan runtime Linux tersendiri (2 vCPU, 8GB RAM, 100GB disk) serta akses kendali ke browser desktop melalui ekstensi Chrome.
 
 Peran utama Muse Hub adalah:
 1. Mengelola beberapa profil Chrome terisolasi untuk persona akun sosial (Facebook, Instagram, dan platform lain) serta akun riset (Google AI Studio, GitHub).
@@ -30,14 +30,14 @@ Fondasi teknis yang diusulkan adalah backend Rust untuk performa dan keandalan m
 
 | Kategori | Hal yang Diketahui | Sumber dan Bukti |
 | --- | --- | --- |
-| Pengujian langsung | Ekstensi Chrome Muse.ai mampu mengendalikan browser desktop pengguna secara live, mendeteksi sesi aktif, dan membuka tab GitHub, Facebook, serta Google AI Studio sesuai instruksi obrolan. | Pengujian langsung melalui alat browser pada tab Chrome aktif (Skyla AI). |
-| Lingkungan runtime agen | Setiap akun Muse.ai memiliki lingkungan VM Linux mandiri dengan spesifikasi teramati 2 core, 8GB RAM, 100GB disk, serta mampu menjalankan bash, instalasi dependensi (Ghidra, EarnApp), dan kompilasi kode. | Riwayat aktivitas sistem pada panel akun Muse.ai pengguna. |
-| Layanan lokal yang sudah ada | Terdapat layanan gateway web lokal pada port 18611 (`muse-web`) dan beberapa instans browser terpisah (`[Chrome]` dan `[Chrome 2]`). | Daftar tab browser aktif pada lingkungan lokal pengguna. |
-| Fitur platform eksternal | Google AI Studio menyediakan model frontier Gemini 4, alat eksekusi kode, grounding pencarian web, serta agen otonom (Antigravity Agent dan Deep Research). | Pemeriksaan langsung pada tab Google AI Studio pengguna. |
-| Keputusan pemilik repo | Backend menggunakan Rust, frontend menggunakan TypeScript, berjalan self-hosted, repositori dibangun mandiri dari nol, dan browser Chrome menjadi bagian inti alur kerja. | Arahan pemilik repo dalam sesi diskusi. |
-| Proposal sistem | Membangun tiga modul utama: Manajer Profil Chrome, Dispatcher Multi-Agent, dan Dashboard Monitoring Real-Time. | Rekomendasi perancangan untuk memenuhi kebutuhan multi-agent. |
+| Pengujian langsung | Ekstensi Chrome Muse.ai mampu mengendalikan browser desktop pengguna secara live dan membuka tab GitHub, Facebook, serta Google AI Studio sesuai instruksi obrolan. | Pengujian langsung melalui alat browser pada tab Chrome aktif. |
+| Lingkungan runtime Muse | Akun Muse.ai pengguna memiliki lingkungan VM Linux dengan spesifikasi yang dilaporkan 2 core, 8GB RAM, dan 100GB disk. | Pengamatan dan informasi dari pemilik repo; batas dan ketersediaan lingkungan belum diverifikasi secara independen. |
+| OpenBot sebagai referensi | OpenBot berjalan pada PC lain pengguna yang memakai Ubuntu Server. Pemilik repo menyatakan OpenBot dan Muse dapat dibuka dan dikendalikan melalui tab Chrome; OpenBot mungkin dapat memakai MCP browser use untuk mengakses Muse jika dipasang. | Informasi pemilik repo; alur dua arah dan dukungan MCP tersebut masih perlu diuji. OpenBot hanya referensi, bukan dependensi atau basis kode Muse Hub. |
+| Layanan lokal yang sudah ada | Terdapat layanan web lokal pada port 18611 (`muse-web`) dan beberapa instans browser. | Terlihat pada daftar tab browser; peran layanan dan kontrak API belum diketahui. |
+| Keputusan pemilik repo | Backend menggunakan Rust, frontend menggunakan TypeScript, aplikasi self-hosted dibangun mandiri, dan browser Chrome menjadi bagian inti alur kerja. | Arahan pemilik repo dalam sesi diskusi. |
+| Proposal sistem | Membangun manajemen profil Chrome, orkestrasi task, adapter agen, dan dashboard pemantauan. | Rekomendasi rancangan untuk ditinjau. |
 
-Keterangan mengenai API internal Muse.ai dan gateway lokal port 18611 masih perlu dipetakan kontrak endpoint-nya sebelum modul komunikasi agen ditulis.
+Belum ada kontrak API agen yang tervalidasi. Muse Hub tidak mengasumsikan integrasi langsung dengan API OpenBot atau gateway lokal port 18611; interaksi melalui UI browser merupakan kemungkinan yang perlu diuji.
 
 ---
 
@@ -46,8 +46,8 @@ Keterangan mengenai API internal Muse.ai dan gateway lokal port 18611 masih perl
 ### Tujuan Sistem
 - Mengelola direktori profil Chrome (`UserDataDir`) agar sesi login tiap akun (FB, IG, marketplace, AI Studio) terisolasi dan tidak saling menimpa cookie.
 - Menyediakan antarmuka terpadu untuk meluncurkan profil Chrome dengan parameter dan ekstensi yang sesuai.
-- Mengirimkan instruksi task ke satu atau beberapa akun Muse secara terpusat.
-- Memantau status pengerjaan task, log eksekusi dari VM agen, dan tab browser yang sedang dibuka.
+- Mengorkestrasi task untuk agen Muse, dengan interaksi melalui browser sebagai salah satu jalur yang akan divalidasi.
+- Memantau status task yang diketahui Muse Hub dan tab browser terkait; akses ke log VM agen bergantung pada kemampuan konektor yang nantinya tervalidasi.
 - Mendukung orkestrasi alur lintas platform (contoh: riset di AI Studio, eksekusi kode di VM Muse, posting hasil ke media sosial).
 - Menyimpan konfigurasi profil, catatan task, dan riwayat aktivitas secara lokal di database SQLite.
 
@@ -90,10 +90,11 @@ Keterangan mengenai API internal Muse.ai dan gateway lokal port 18611 masih perl
    - Mengatur parameter peluncuran seperti port debugging lokal dan direktori ekstensi jika diperlukan.
    - Memantau status proses browser (apakah aktif, berhenti, atau mengalami kegagalan).
 
-2. **Agent Swarm Dispatcher**
-   - Mengelola koneksi ke masing-masing akun Muse.ai (misalnya melalui jembatan gateway lokal port 18611 atau sesi browser).
-   - Memetakan akun Muse tertentu ke profil Chrome yang relevan.
-   - Mendistribusikan instruksi kerja ke agen yang dituju dan mengumpulkan respons balik.
+2. **Agent Task Orchestrator**
+   - Mengelola task dan adapter per jenis agen atau antarmuka yang benar-benar tersedia.
+   - Untuk Muse, mengevaluasi interaksi melalui UI browser yang dikendalikan pengguna.
+   - Memperlakukan OpenBot sebagai agen eksternal yang mungkin diakses melalui UI browser; dukungan MCP browser use di OpenBot dan koordinasi dua arah belum diverifikasi.
+   - Mengumpulkan hasil yang terlihat atau dapat diterima melalui jalur tervalidasi. Tidak mengasumsikan API OpenBot atau akses ke log VM.
 
 3. **Task & Collaboration Pipeline**
    - Mengatur urutan eksekusi tugas multi-langkah (misal: tahap 1 riset materi di Google AI Studio, tahap 2 olah script di VM Muse, tahap 3 review hasil sebelum posting).
@@ -133,10 +134,13 @@ migrations/           skema database lokal
 
 ## 7. Tahapan Implementasi
 
-### Tahap 0: Validasi Antarmuka Gateway dan Ekstensi
-- Petakan cara kerja gateway lokal port 18611 (`muse-web`) dan mekanisme komunikasi ekstensi Chrome.
-- Tentukan metode pengiriman pesan terbaik: apakah melalui HTTP API gateway lokal, WebSocket, atau perantara browser.
-- **Keluaran:** Dokumen riset di `docs/research/agent-gateway-spec.md` yang memuat kontrak komunikasi agen yang dapat diandalkan.
+### Tahap 0: Validasi Alur Browser dan Batas Agen
+- Dokumentasikan alur yang sudah dicoba untuk membuka dan mengendalikan UI Muse melalui Chrome.
+- Uji apakah OpenBot pada Ubuntu Server dapat membuka atau mengendalikan UI Muse memakai MCP browser use, jika MCP tersebut dipasang dan dikonfigurasi.
+- Uji arah sebaliknya: apakah agen Muse dapat menyelesaikan task terbatas melalui UI OpenBot di tab Chrome.
+- Catat batas observabilitas, kebutuhan sesi login, dan konfirmasi pengguna untuk aksi berdampak.
+- Jangan mengandalkan API `muse-web` atau API OpenBot sebelum kontraknya ditemukan dan diverifikasi.
+- **Keluaran:** Catatan di `docs/research/browser-agent-interoperability.md` yang memisahkan hasil uji dari asumsi.
 
 ### Tahap 1: Fondasi Layanan dan Penyimpanan
 - Buat proyek backend Rust (Axum, Tokio) dan aplikasi frontend TypeScript (Vite).
@@ -148,10 +152,11 @@ migrations/           skema database lokal
 - Sediakan endpoint API dan antarmuka untuk menambah profil, meluncurkan browser, dan mengecek status hidup proses.
 - **Selesai jika:** Pengguna dapat membuat dua profil berbeda (misal: "Marketing FB" dan "AI Research") dan membukanya secara independen dari UI Muse Hub.
 
-### Tahap 3: Dispatcher dan Pemantau Aktivitas Agen
-- Hubungkan backend ke gateway agen Muse untuk mengirim pesan dan menerima event progres.
-- Buat endpoint streaming (SSE) untuk menyalurkan status task dan aktivitas agen ke antarmuka web.
-- **Selesai jika:** Pengguna dapat mengirim instruksi dari dashboard Muse Hub ke satu akun Muse dan melihat log eksekusi kembali secara real-time.
+### Tahap 3: Orkestrasi Agen Melalui Jalur Tervalidasi
+- Implementasikan satu adapter awal berdasarkan hasil Tahap 0. Jalur awal dapat berupa kontrol UI browser jika alur itu terbukti dapat diandalkan.
+- Tampilkan status yang benar-benar diketahui aplikasi; jangan menyiratkan akses ke log internal VM jika konektor tidak menyediakannya.
+- Buat endpoint streaming (SSE) untuk menyalurkan status task Muse Hub ke antarmuka.
+- **Selesai jika:** Pengguna dapat memulai task terbatas dari dashboard dan melihat hasil atau status yang bisa diverifikasi melalui jalur yang diuji.
 
 ### Tahap 4: Orkestrasi Kolaborasi Multi-Agent
 - Buat fitur pipeline kerja yang memungkinkan output dari satu task (misal hasil riset Google AI Studio) diteruskan sebagai input ke task agen berikutnya di VM Muse.
@@ -184,6 +189,6 @@ migrations/           skema database lokal
 
 ## 10. Pertanyaan Terbuka untuk Pemilik Repo
 
-1. Apakah integrasi ke akun-akun Muse sebaiknya memprioritaskan gateway lokal port 18611 (`muse-web`) yang sudah berjalan di komputermu, atau mengontrol sesi web browser langsung?
+1. Apakah alur MVP sebaiknya memprioritaskan interaksi melalui UI browser Muse, dengan OpenBot sebagai referensi untuk kemungkinan interaksi lintas-agent melalui UI browser juga?
 2. Bagaimana bentuk antarmuka utama yang paling kamu sukai: model papan tugas (kanban task pipeline), dashboard monitoring metrik/log, atau multi-chat tab?
 3. Apakah ada profil Chrome khusus yang ingin dijadikan uji coba pertama (misalnya profil riset Google AI Studio atau profil media sosial)?
