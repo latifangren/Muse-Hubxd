@@ -102,9 +102,10 @@ Aplikasi dibangun sebagai satu binary mandiri dengan backend Rust (Axum, Tokio, 
 ## 5. Komponen Inti Sistem
 
 1. **Chrome Profile Manager**
-   - Bertanggung jawab mendaftarkan, membuat direktori, dan meluncurkan proses Chrome dengan argumen `--user-data-dir` terpisah.
-   - Menyimpan metadata profil: nama, path direktori data, daftar ekstensi yang wajib dipasang, dan peruntukan akun.
-   - Memantau status proses browser berdasarkan PID untuk mengetahui apakah jendela profil sedang berjalan atau sudah ditutup.
+   - Mengelola direktori data terpisah di bawah direktori data pengguna Muse Hub (`MuseHub/profiles/<uuid>`), dengan nama folder yang dibuat aplikasi.
+   - Menyimpan metadata profil: nama, tujuan, path data, dan PID terakhir yang diamati. Direktori profil tidak dapat dihapus melalui Hub.
+   - Menemukan Chrome melalui jalur instalasi standar atau `PATH`; pengguna dapat menetapkan executable dengan `MUSE_HUB_CHROME_PATH`.
+   - Meluncurkan Chrome tanpa `--remote-debugging-port` dan menampilkan status berdasarkan PID serta argumen `--user-data-dir` yang cocok.
 
 2. **Task Planner & Queue**
    - Menyusun daftar tugas terstruktur: judul, profil target, surface web/URL terkait, prioritas, dan catatan detail.

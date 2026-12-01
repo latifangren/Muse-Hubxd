@@ -1,4 +1,5 @@
 mod api;
+mod profiles;
 mod storage;
 
 use std::{env, net::SocketAddr};
@@ -15,16 +16,30 @@ pub struct AppState {
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     tracing_subscriber::fmt()
-        .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")))
+        .with_env_filter(
+            EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
+        )
         .init();
 
     let db = storage::open_database().await?;
     let state = AppState { db };
     let api = Router::new()
         .route("/health", get(api::health))
-        .route("/profiles", get(api::list_profiles).post(api::create_profile))
+        .route("/profiles/chrome", get(api::chrome_info))
+        .route(
+            "/profiles",
+            get(api::list_profiles).post(api::create_profile),
+        )
+        .route("/profiles/{id}", axum::routing::put(api::update_profile))
+        .route(
+            "/profiles/{id}/launch",
+            axum::routing::post(api::launch_profile),
+        )
         .route("/tasks", get(api::list_tasks).post(api::create_task))
-        .route("/tasks/{id}/status", axum::routing::patch(api::update_task_status))
+        .route(
+            "/tasks/{id}/status",
+            axum::routing::patch(api::update_task_status),
+        )
         .route("/reviews", get(api::list_reviews).post(api::create_review))
         .route("/reviews/{id}", axum::routing::patch(api::decide_review))
         .with_state(state);

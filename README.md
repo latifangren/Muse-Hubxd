@@ -2,7 +2,7 @@
 
 Muse Hub adalah aplikasi web self-hosted yang dirancang sebagai pusat manajemen ruang kerja (workspace orchestrator), pengelola profil browser Chrome lokal, dan antrean tugas terarah untuk agen Muse.ai. Agen pelaksana utama adalah akun Muse.ai pengguna yang beroperasi di browser desktop melalui ekstensi Chrome resmi.
 
-> **Status:** Fase 1 selesai: backend lokal, SQLite, dan dashboard task planner berjalan; berikutnya Fase 2 membangun Chrome Profile Manager.
+> **Status:** Implementasi Fase 1 dan 2 selesai: fondasi lokal, task planner, serta pengelolaan profil Chrome sudah tersedia. Login akun dan pemasangan ekstensi masih perlu dilakukan manual.
 
 ## Arah Sistem
 
@@ -30,7 +30,7 @@ cargo run --manifest-path backend/Cargo.toml
 npm --prefix frontend run dev
 ```
 
-Mode pengembangan tersedia di `http://127.0.0.1:5173`; server aplikasi berjalan di `http://127.0.0.1:38741`. Untuk menyajikan UI production dari backend, jalankan `npm --prefix frontend install`, `npm --prefix frontend run build`, lalu buka `http://127.0.0.1:38741`. SQLite disimpan di direktori data lokal pengguna. `MUSE_HUB_DATA_DIR` dan `MUSE_HUB_BIND` dapat dipakai untuk mengubah lokasi data atau alamat bind.
+Mode pengembangan tersedia di `http://127.0.0.1:5173`; server aplikasi berjalan di `http://127.0.0.1:38741`. Untuk menyajikan UI production dari backend, jalankan `npm --prefix frontend install`, `npm --prefix frontend run build`, lalu buka `http://127.0.0.1:38741`. SQLite dan profil Chrome disimpan di direktori data lokal pengguna. `MUSE_HUB_DATA_DIR` mengubah lokasi data, `MUSE_HUB_BIND` mengubah alamat bind, dan `MUSE_HUB_CHROME_PATH` memilih executable Chrome.
 
 ## Struktur Repositori
 

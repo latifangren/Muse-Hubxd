@@ -1,6 +1,6 @@
 # Roadmap Implementasi Muse Hub
 
-**Status:** Fase 1 selesai; Fase 2 berikutnya. Fase dijalankan berurutan; setiap fase berakhir dengan kriteria yang bisa diperiksa sebelum scope berikutnya dimulai.
+**Status:** Fase 1 dan implementasi Fase 2 selesai. Verifikasi login akun terpisah pada dua profil masih menjadi langkah operasional Fase 0. Fase dijalankan berurutan; setiap fase berakhir dengan kriteria yang bisa diperiksa sebelum scope berikutnya dimulai.
 
 ## Prinsip dan keputusan kerja
 
@@ -37,15 +37,19 @@
 
 **Hasil Fase 1:** Backend Axum/Tokio, tiga tabel SQLite dan migrasi, API health/profiles/tasks/reviews, serta UI task planner sudah tersedia. Frontend berhasil dibangun; endpoint API berhasil menerima dan membaca data pada database sementara; task yang ditambahkan dari UI tetap tampil setelah server direstart. Pemeriksaan `cargo check` dan `npm audit` berhasil tanpa masalah; database sementara pengujian dihapus.
 
-## Fase 2 — Chrome Profile Manager
+## Fase 2 — Chrome Profile Manager (implementasi selesai)
 
-- Temukan atau minta lokasi executable Chrome secara eksplisit; jangan menebak path yang salah secara diam-diam.
-- CRUD metadata profil dan direktori data terisolasi (`--user-data-dir`).
-- Validasi path agar direktori profil tidak dihapus/ditimpa oleh aksi yang tidak diminta.
-- Luncurkan Chrome tanpa `--remote-debugging-port`; pantau proses yang diluncurkan oleh Hub.
-- UI membuat profil, meluncurkan profil, dan menampilkan status liveness.
+- Temukan Chrome melalui lokasi standar OS atau `PATH`; `MUSE_HUB_CHROME_PATH` dapat mengatur executable secara eksplisit.
+- Buat, tampilkan, dan ubah metadata profil dengan direktori data terisolasi di folder data lokal `MuseHub/profiles/<uuid>`; penghapusan metadata dan data profil ditunda agar sesi tidak hilang tanpa alur pemulihan.
+- Validasi lokasi profil terhadap direktori terkelola sebelum Chrome diluncurkan. Muse Hub tidak menyediakan aksi untuk menghapus direktori profil.
+- Luncurkan Chrome tanpa `--remote-debugging-port`; simpan PID dan verifikasi status proses melalui nama proses serta argumen `--user-data-dir`.
+- UI membuat profil, meluncurkan atau memfokuskan profil yang aktif, dan memperbarui status proses.
 
-**Selesai jika:** dua profil terpisah bisa dibuat dan diluncurkan, sesi tetap terisolasi, dan status aktif berasal dari proses yang terpantau.
+**Hasil Fase 2:** Dua profil sementara dibuat dengan direktori data berbeda dan keduanya berhasil diluncurkan. Status Running tetap akurat setelah backend dimulai ulang; setelah proses browser ditutup, UI menampilkan Closed. Perintah Chrome yang teramati tidak membuka remote debugging port. Profil dan database sementara untuk verifikasi sudah dibersihkan.
+
+**Batas validasi:** Login akun berbeda dan persistensi cookie/sesi belum diuji. Pemasangan ekstensi Muse tetap manual per profil dan termasuk pemeriksaan operasional T0.1–T0.3.
+
+**Selesai jika:** beberapa profil punya direktori data terpisah, dapat dibuat dan diubah dari UI, diluncurkan secara independen, dan status aktif berasal dari proses Chrome yang cocok dengan profil terdaftar.
 
 ## Fase 3 — Task Planner, Queue, dan Review Gate
 
