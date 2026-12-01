@@ -4,7 +4,8 @@ Dokumen di dalam direktori ini mencakup rancangan arsitektur, catatan riset, dan
 
 ## Dokumen Rencana
 
-- [Arsitektur dan Ruang Lingkup MVP](architecture/mvp-plan.md): proposal mission control multi-agent, manajemen profil Chrome, dan tahapan implementasi.
+- [Arsitektur dan Ruang Lingkup MVP](architecture/mvp-plan.md): proposal workspace orchestrator, manajemen profil Chrome lokal, antrean tugas, dan review gate.
+- [Catatan Riset dan Baseline Validasi](research/workspace-orchestration-baseline.md): rencana dan hasil validasi mekanika profil browser serta pengujian alur kerja attended.
 
 ## Struktur Direktori
 
