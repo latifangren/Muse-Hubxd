@@ -124,6 +124,23 @@ export default function App() {
   useEffect(() => { void loadTasks(); void loadReviews(); void loadProfiles(); }, [loadTasks, loadProfiles, loadReviews]);
 
   useEffect(() => {
+    if (view !== 'profiles') return;
+    let refreshInFlight = false;
+    const refreshIfVisible = () => {
+      if (document.visibilityState !== 'visible' || refreshInFlight) return;
+      refreshInFlight = true;
+      void loadProfiles().finally(() => { refreshInFlight = false; });
+    };
+    refreshIfVisible();
+    const timer = window.setInterval(refreshIfVisible, 3000);
+    document.addEventListener('visibilitychange', refreshIfVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refreshIfVisible);
+    };
+  }, [view, loadProfiles]);
+
+  useEffect(() => {
     if (selectedTaskId === null) { setActivities([]); return; }
     api<Activity[]>(`/api/tasks/${selectedTaskId}/activity`)
       .then(setActivities)
@@ -344,7 +361,7 @@ export default function App() {
           <section className="profile-layout">
             <section className="panel profile-list-panel"><div className="panel-heading"><div><h2>Your profiles</h2><p>Each profile uses its own Chrome data directory</p></div><span className="queue-total">{profiles.length} {profiles.length === 1 ? 'profile' : 'profiles'}</span></div>
               {profiles.length === 0 ? <div className="empty-state"><span className="empty-icon">◫</span><strong>No browser profiles yet</strong><p>Create a profile to give each account its own browser session.</p></div> : <div className="profile-list">{profiles.map((profile) => (
-                <article className="profile-card" key={profile.id}><div className="profile-card-top"><span className="profile-icon">◫</span><span className={`profile-state ${profile.is_running ? 'running' : ''}`}><i />{profile.is_running ? 'Running' : 'Closed'}</span></div><h3>{profile.name}</h3><p>{profile.purpose || 'No purpose set'}</p><div className="profile-path" title={profile.data_dir_path}>{profile.data_dir_path}</div>{profile.last_known_pid && <div className="profile-pid">Process ID · {profile.last_known_pid}</div>}<button className="secondary-button" type="button" onClick={() => editProfile(profile)}>Edit details</button><button className="primary-button profile-launch" type="button" disabled={profile.is_running} onClick={() => void launchProfile(profile)}>{profile.is_running ? 'Already running' : 'Launch in Chrome'} <span>{profile.is_running ? '✓' : '↗'}</span></button></article>
+                <article className="profile-card" key={profile.id}><div className="profile-card-top"><span className="profile-icon">◫</span><span className={`profile-state ${profile.is_running ? 'running' : ''}`} title={profile.is_running ? 'Chrome process exists for this profile; the window may be hidden or running in the background.' : 'No matching Chrome process is active.'}><i />{profile.is_running ? 'Process active' : 'Closed'}</span></div><h3>{profile.name}</h3><p>{profile.purpose || 'No purpose set'}</p><div className="profile-path" title={profile.data_dir_path}>{profile.data_dir_path}</div>{profile.last_known_pid && <div className="profile-pid">Process ID · {profile.last_known_pid}</div>}<button className="secondary-button" type="button" onClick={() => editProfile(profile)}>Edit details</button><button className="primary-button profile-launch" type="button" onClick={() => void launchProfile(profile)}>{profile.is_running ? 'Open Chrome window' : 'Launch in Chrome'} <span>↗</span></button></article>
               ))}</div>}
             </section>
             <aside className="profile-side-column">
@@ -352,7 +369,7 @@ export default function App() {
                 <form className="task-form" onSubmit={createProfile}><label htmlFor="profile-name">Profile name <span>*</span></label><input id="profile-name" value={profileName} onChange={(event) => setProfileName(event.target.value)} placeholder="e.g. Instagram Business" maxLength={100} required /><label htmlFor="profile-purpose">Purpose <small>Optional</small></label><textarea id="profile-purpose" value={profilePurpose} onChange={(event) => setProfilePurpose(event.target.value)} placeholder="What account or work is this profile for?" rows={3} maxLength={500} /><button className="primary-button" type="submit" disabled={profileSaving || !profileName.trim()}>{profileSaving ? 'Saving…' : editingProfileId === null ? 'Create profile' : 'Save profile'} <span>↗</span></button>{editingProfileId !== null && <button className="secondary-button cancel-edit" type="button" onClick={cancelProfileEdit}>Cancel</button>}<p className="form-hint">Chrome creates its session files the first time you launch it. Muse extension installation remains a manual step.</p></form>
               </section>
               <section className="panel chrome-info-panel"><div className="panel-heading"><div><h2>Chrome executable</h2><p>{chrome.path ? `Found via ${chrome.source}` : 'Not found automatically'}</p></div><span className={`chrome-status ${chrome.path ? 'available' : ''}`}><i /></span></div><div className="chrome-path">{chrome.path || 'Set MUSE_HUB_CHROME_PATH before starting the backend.'}</div></section>
-              <p className="profile-safety-note">Profiles are stored in your local Muse Hub data directory. Profile folders are never removed by the app. Chrome launches without a remote debugging port.</p>
+              <p className="profile-safety-note">Status checks the Chrome process, not whether a window is visible. Chrome may keep running in the background after its windows close. Use the button above to open a window. Profile data stays local, and the app never deletes it or opens a remote debugging port.</p>
             </aside>
           </section>
         </>}

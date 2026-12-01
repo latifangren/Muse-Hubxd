@@ -201,9 +201,6 @@ async fn launch_with_url(
         .and_then(|pid| u32::try_from(pid).ok())
         .map(Pid::from_u32)
         .is_some_and(|pid| process_matches_profile(pid, &profile_path));
-    if is_running && url.is_none() {
-        return Ok(row.into_view(true));
-    }
     let (chrome_path, _) = resolve_chrome().ok_or(ApiError::ServiceUnavailable(
         "Chrome was not found. Set MUSE_HUB_CHROME_PATH to the browser executable.",
     ))?;
@@ -213,6 +210,8 @@ async fn launch_with_url(
         .arg("--no-first-run");
     if let Some(url) = url {
         command.arg(url);
+    } else if is_running {
+        command.arg("--new-window");
     }
     let child = command
         .spawn()

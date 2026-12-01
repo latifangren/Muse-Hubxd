@@ -43,7 +43,7 @@
 - Buat, tampilkan, dan ubah metadata profil dengan direktori data terisolasi di folder data lokal `MuseHub/profiles/<uuid>`; penghapusan metadata dan data profil ditunda agar sesi tidak hilang tanpa alur pemulihan.
 - Validasi lokasi profil terhadap direktori terkelola sebelum Chrome diluncurkan. Muse Hub tidak menyediakan aksi untuk menghapus direktori profil.
 - Luncurkan Chrome tanpa `--remote-debugging-port`; simpan PID dan verifikasi status proses melalui nama proses serta argumen `--user-data-dir`.
-- UI membuat profil, meluncurkan atau memfokuskan profil yang aktif, dan memperbarui status proses.
+- UI membuat profil, meluncurkan profil, dan memperbarui status berdasarkan proses yang cocok; indikator ini menyatakan liveness proses, bukan visibilitas jendela.
 
 **Hasil Fase 2:** Dua profil sementara dibuat dengan direktori data berbeda dan keduanya berhasil diluncurkan. Status Running tetap akurat setelah backend dimulai ulang; setelah proses browser ditutup, UI menampilkan Closed. Perintah Chrome yang teramati tidak membuka remote debugging port. Profil dan database sementara untuk verifikasi sudah dibersihkan.
 
@@ -68,10 +68,11 @@
 ## Fase 4 — Penggunaan attended dan penyempurnaan (berlangsung)
 
 - Aksi cepat pada detail task membuka profil terhubung dan dapat membuka web surface menggunakan profil itu. Tanpa profil terkait, surface dibuka di tab browser baru.
+- Tampilan profil memperbarui status proses setiap tiga detik selama halaman aktif dan saat jendela Hub kembali terlihat. Status menjelaskan proses Chrome, bukan visibilitas jendelanya. Saat proses masih hidup, tombol membuka jendela Chrome baru.
 - Berikutnya, uji alur penuh bersama pemilik: rencana -> buka profil/surface -> Muse mengerjakan melalui chat -> catat hasil -> review manual.
 - Setelah uji tersebut, sempurnakan onboarding, error states, backup/restore metadata, dan dokumentasi operasi berdasarkan penggunaan nyata.
 
-**Status:** Aksi cepat profil/surface telah ditambahkan. Alur attended end-to-end, backup/restore metadata, dan penyempurnaan operasional belum diverifikasi.
+**Status:** Aksi cepat profil/surface, polling liveness, dan aksi membuka jendela baru saat proses aktif telah ditambahkan. Alur attended end-to-end, backup/restore metadata, dan penyempurnaan operasional belum diverifikasi.
 
 **Selesai jika:** satu alur kerja nyata dapat dijalankan dan ditinjau dari Hub tanpa mengklaim kontrol atau observabilitas yang tidak tersedia.
 
