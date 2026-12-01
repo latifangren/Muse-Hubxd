@@ -35,8 +35,15 @@ Mode pengembangan tersedia di `http://127.0.0.1:5173`; server aplikasi berjalan 
 ## Struktur Repositori
 
 ```text
-backend/       layanan Rust untuk manajemen profil, task queue, dan API
-frontend/      aplikasi web TypeScript untuk dashboard ruang kerja
-migrations/    skema dan migrasi database lokal (SQLite)
-docs/          rencana arsitektur, keputusan (ADR), riset, dan operasional
+backend/src/api/                route dan handler per resource: profiles, tasks, reviews
+backend/src/profiles/           orkestrasi profil, integrasi Chrome, dan deteksi proses
+backend/src/storage.rs          direktori data dan koneksi database
+frontend/src/App.tsx            shell aplikasi dan navigasi
+frontend/src/features/          halaman, komponen, dan gaya per fitur
+frontend/src/shared/            API client, tipe, dan helper bersama
+frontend/src/styles.css         token visual dan layout global
+migrations/                     skema dan migrasi database lokal (SQLite)
+docs/                           arsitektur, keputusan, riset, dan operasional
 ```
+
+Kode baru sebaiknya masuk ke modul domain atau fitur yang memilikinya. Simpan di modul `shared` hanya bila dipakai oleh lebih dari satu fitur; hindari menambah logika produk ke entry point.

@@ -4,6 +4,8 @@
 
 ## Prinsip dan keputusan kerja
 
+- Struktur kode mengikuti batas fitur dan tanggung jawab: handler API dipisah per resource; logika browser berada di modul profil; halaman frontend dan state lokalnya dikelompokkan per fitur; klien API, tipe, dan helper bersama tetap di `shared`. Entry point hanya merakit aplikasi dan navigasi. Tambahkan logika baru pada modul pemilik fitur, dan pindahkan ke shared hanya bila digunakan lintas fitur.
+
 - Muse Hub adalah workspace orchestrator lokal. Pemilik tetap memberi instruksi langsung ke Muse; Hub mengelola profil browser, antrean tugas, catatan progres, dan review manual.
 - Backend Rust (Axum/Tokio) menyajikan API dan frontend TypeScript (React/Vite) dari satu origin saat dipaketkan. SQLite menyimpan data lokal.
 - Default jaringan adalah `127.0.0.1`; jangan bind ke LAN atau internet tanpa keputusan keamanan terpisah.
