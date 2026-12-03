@@ -20,6 +20,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
 FIXTURES = Path(__file__).with_name("fixtures")
+DEFAULT_BINARY = Path(__file__).resolve().parents[1] / "src-tauri/target/debug/muse-hub-desktop"
 
 
 class X11:
@@ -109,7 +110,10 @@ class X11:
 
     def close(self, pattern):
         window = self.match(pattern)
+        self.close_window(window["id"])
+        return window
 
+    def close_window(self, window_id):
         class Data(C.Union):
             _fields_ = [("b", C.c_char * 20), ("s", C.c_short * 10), ("l", C.c_long * 5)]
 
@@ -122,14 +126,13 @@ class X11:
         event = (C.c_long * 24)()
         message = C.cast(event, C.POINTER(ClientMessage)).contents
         message.type, message.send_event = 33, 1
-        message.display, message.window = self.display, window["id"]
+        message.display, message.window = self.display, window_id
         message.message_type = self.lib.XInternAtom(self.display, b"WM_PROTOCOLS", 0)
         message.format = 32
         message.data.l[0] = self.lib.XInternAtom(self.display, b"WM_DELETE_WINDOW", 0)
         if not self.lib.XSendEvent(self.display, message.window, 0, 0, C.byref(event)):
             raise RuntimeError("XSendEvent failed")
         self.lib.XFlush(self.display)
-        return window
 
 
 class FixtureServer(ThreadingHTTPServer):
@@ -238,7 +241,7 @@ def run(args, output):
     result = {"status": "failed", "output": str(output), "phases": [],
               "scope": "Synthetic browser storage, not Muse authentication", "cleanup": []}
     try:
-        binary = Path(args.binary).resolve(strict=True)
+        binary = Path(args.binary).expanduser().resolve(strict=True)
         environment = os.environ.copy()
         # Reuse only this run's isolated profile across the two native launches.
         for key in ("XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "HOME"):
@@ -344,15 +347,15 @@ def run(args, output):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--binary", default="desktop/src-tauri/target/debug/muse-hub-desktop")
+    parser.add_argument("--binary", type=Path, default=DEFAULT_BINARY)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--timeout", type=float, default=180, help="Deadline per native launch, seconds")
     args = parser.parse_args()
     if args.timeout <= 0:
         parser.error("--timeout must be positive")
     # Never reuse an existing output/profile directory accidentally.
-    output = args.output.expanduser().resolve() if args.output else Path(tempfile.mkdtemp(
-        prefix="muse-multiaccount-validation-", dir="/tmp/opencode"))
+    output = (args.output.expanduser().resolve() if args.output else
+              Path(tempfile.mkdtemp(prefix="muse-multiaccount-validation-")))
     if args.output:
         output.mkdir(parents=True, exist_ok=False)
     result = run(args, output)

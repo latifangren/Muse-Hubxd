@@ -1,6 +1,6 @@
 # Dokumentasi Muse Hub
 
-Muse Hub adalah prototipe klien Tauri Windows/Linux untuk beberapa akun Muse dengan profil terpisah. Dashboard, fixture native multiakun Linux, tampilan halaman login publik Muse, dan pembuatan `.deb` debug sudah lulus pemeriksaan; instalasi paket, autentikasi Muse, cloud, dan Windows belum terverifikasi. Gunakan dokumen aktif berikut, bukan fase Chrome historis.
+Muse Hub adalah prototipe klien Tauri Windows/Linux untuk beberapa akun Muse dengan profil terpisah. Dashboard, fixture native multiakun Linux, halaman login publik Muse, dan pembuatan `.deb` debug lulus pemeriksaan lokal. Build/packaging versi sebelumnya lulus CI Linux dan Windows; instalasi paket, autentikasi Muse, cloud, dan runtime Windows belum terverifikasi. Rincian cakupan ada di rekaman validasi. Gunakan dokumen aktif berikut, bukan fase Chrome historis.
 
 ## Acuan Aktif
 
@@ -8,6 +8,7 @@ Muse Hub adalah prototipe klien Tauri Windows/Linux untuk beberapa akun Muse den
 - [Rencana Pengembangan Tauri](architecture/tauri-migration-plan.md): status pengembangan lokal, validasi fixture, dan pembuktian Muse yang masih terbuka.
 - [Panduan Akun dan Login Tauri](operations/tauri-first-login.md): penggunaan dashboard, profil, pengujian tanpa RDP, packaging, dan pemeriksaan sesi.
 - [Validasi Klien Tauri](research/tauri-client-validation.md): hasil pemeriksaan kode/build/runtime dan status login nyata pada kedua OS.
+- [Workflow GitHub dan Rilis](operations/github-workflows.md): pemeriksaan PR, audit, artefak, draft release, dan pengaturan maintainer.
 - [ADR 0001: Tauri 2 untuk Klien Native](decisions/0001-tauri-native-client.md): keputusan framework yang diterima pemilik repo pada 3 Desember 2026.
 
 ## Riset dan Riwayat

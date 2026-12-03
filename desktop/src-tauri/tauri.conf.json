@@ -16,6 +16,7 @@
   },
   "bundle": {
     "active": true,
+    "license": "GPL-3.0-only",
     "targets": ["deb", "nsis"],
     "shortDescription": "Klien multiakun Muse",
     "longDescription": "A local dashboard for managing separate native Muse browser profiles.",

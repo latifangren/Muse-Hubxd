@@ -11,7 +11,7 @@ Proyek masih prototipe dan belum pernah deploy atau login Muse nyata menurut kon
 | Klien native | [`desktop/`](../../desktop/package.json) memakai Tauri 2.13.0 dan dashboard HTML/CSS/JavaScript terpaket dari `desktop/ui`, tanpa bundler atau server frontend. |
 | Akun lokal | Tambah/ubah nama/arsip/pulihkan; metadata JSON versi 1 ditulis atomik dan dilindungi lock selama proses hidup. Nama akun bukan kredensial atau bukti login. |
 | Jendela/sesi | Dibuka sesuai permintaan, satu jendela utama per UUID; pembukaan ulang memfokuskan jendela. Popup terkait memakai profil dan kelompok akun yang sama. Persistensi autentikasi Muse belum terbukti. |
-| Validasi | 13 test Rust default, 13 fixture, 16 UI, serta fixture native Linux lulus: isolasi storage, cold restart, popup/opener, shutdown normal, dan ACL remote. Dashboard produksi dan halaman login publik Muse tampil; `.deb` debug dibuat dan diperiksa, belum diinstal. Autentikasi Muse, layanan cloud, dan Windows belum terverifikasi. |
+| Validasi | 13 test Rust default, 13 fixture, 16 UI, serta fixture native Linux lulus: isolasi storage, cold restart, popup/opener, shutdown normal, dan ACL remote. Dashboard produksi dan halaman login publik Muse tampil; `.deb` debug diperiksa lokal. Build/packaging versi sebelumnya lulus CI Linux/Windows; instalasi, autentikasi Muse, layanan cloud, dan runtime Windows belum terverifikasi. |
 | Baseline web | Rust/Axum, React, SQLite, profil Chrome, planner, history, dan review tetap terpisah dan belum terintegrasi dengan dashboard native. |
 
 Sumber: [entry point](../../desktop/src-tauri/src/main.rs), [metadata](../../desktop/src-tauri/src/accounts.rs), [jendela](../../desktop/src-tauri/src/windows.rs), dan [rekaman validasi](../research/tauri-client-validation.md). Operasi akun, lokasi data, serta pengujian tanpa RDP ada di [panduan penggunaan](../operations/tauri-first-login.md).
@@ -34,7 +34,7 @@ Penerimaan dibagi antara fungsi lokal yang dapat diuji headless dan layanan ekst
 1. Metadata, operasi dashboard, isolasi cookie/localStorage fixture, cold restart, popup/opener/cleanup, serta penolakan IPC remote diuji pada native webview dengan Xvfb/DBus. Test fixture bukan bukti autentikasi Muse.
 2. Login Muse/MFA dan chat, persistensi sesi nyata, logout/switch dua akun, serta alur OAuth/popup penyedia dibuktikan terpisah pada Windows/Linux. Build CI saja tidak membuktikannya.
 3. Browser VM/takeover, upload/download, dan kelanjutan task cloud saat PC mati memerlukan akun nyata; tidak disimulasikan sebagai hasil layanan Muse.
-4. `.deb` debug Linux telah dibuat dan diperiksa, tetapi instalasi, optimized release, serta Windows belum diuji. Pengukuran resource seluruh pohon proses belum tersedia; jangan menarik angka RAM dari ukuran paket.
+4. `.deb` debug Linux telah dibuat dan diperiksa. Build paket release Linux/Windows versi sebelumnya lulus CI; instalasi serta runtime Windows belum diuji. Hasil setiap checkout dipisahkan pada rekaman validasi. Pengukuran resource seluruh pohon proses belum tersedia; jangan menarik angka RAM dari ukuran paket.
 
 Pengembangan lokal tidak memerlukan RDP; pengguna akhir tetap membutuhkan GUI untuk memakai klien dan login. Popup native sudah dikelola, tetapi keberhasilan alur OAuth Muse belum terbukti. DOM autosubmit, API privat, token scraping, scheduling/autodispatch, konversi profil lama, dan statistik tambahan tetap di luar MVP. Planner/history/review baseline belum diintegrasikan.
 

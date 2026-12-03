@@ -1,0 +1,107 @@
+name: Release draft
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-draft-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    name: Validate the release tag
+    if: github.event_name != 'push' || !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      commit: ${{ steps.version.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Require a tag matching all three product manifests
+        id: version
+        shell: bash
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if [[ "$REF_TYPE" != tag ]]; then
+            echo '::error::Select a vMAJOR.MINOR.PATCH tag, not a branch, for manual release.'
+            exit 1
+          fi
+          version=$(python3 scripts/ci/check_release_version.py "$TAG")
+          commit=$(git rev-parse 'HEAD^{commit}')
+          printf 'version=%s\ncommit=%s\n' "$version" "$commit" >> "$GITHUB_OUTPUT"
+
+  verified-build:
+    name: Verify and package the tagged commit
+    needs: version
+    uses: ./.github/workflows/desktop.yml
+    with:
+      force-native: true
+
+  draft:
+    name: Create a draft with the verified native packages
+    needs: [version, verified-build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      # These downloads default to this workflow run; no external run or ref is accepted.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: muse-hub-Linux
+          path: ${{ runner.temp }}/native-linux
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: muse-hub-Windows
+          path: ${{ runner.temp }}/native-windows
+      - name: Generate SHA256SUMS using stable release asset names
+        shell: bash
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          shopt -s nullglob
+          linux=("$RUNNER_TEMP"/native-linux/*.deb)
+          windows=("$RUNNER_TEMP"/native-windows/*.exe)
+          if [[ ${#linux[@]} -ne 1 || ${#windows[@]} -ne 1 ]] ||
+            [[ ${linux[0]} != *_"$VERSION"_*.deb || ${windows[0]} != *_"$VERSION"_*.exe ]]; then
+            echo '::error::Expected one .deb and one NSIS installer for the checked version.'
+            exit 1
+          fi
+          assets="$RUNNER_TEMP/release-assets"
+          mkdir "$assets"
+          cp -- "${linux[0]}" "$assets/muse-hub_${VERSION}_amd64.deb"
+          cp -- "${windows[0]}" "$assets/muse-hub_${VERSION}_x64-setup.exe"
+          cd "$assets"
+          sha256sum -- ./*.deb ./*.exe > SHA256SUMS
+      - name: Verify the tag still points to this commit and create a draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.version.outputs.version }}
+          VERIFIED_COMMIT: ${{ needs.version.outputs.commit }}
+        run: |
+          tag_ref="refs/tags/$TAG"
+          remote=$(git ls-remote "https://github.com/$GITHUB_REPOSITORY.git" "$tag_ref" "$tag_ref^{}")
+          # A lightweight tag has only the first hash; prefer the peeled annotated tag hash.
+          commit=$(awk -v tag="$tag_ref" '$2 == tag {hash=$1} $2 == tag "^{}" {peeled=$1} END {print (peeled ? peeled : hash)}' <<< "$remote")
+          if [[ -z "$commit" || "$commit" != "$VERIFIED_COMMIT" ]]; then
+            echo '::error::The remote tag no longer points to the commit verified by this run.'
+            exit 1
+          fi
+          flags=()
+          if [[ "$VERSION" == 0.* ]]; then flags+=(--prerelease); fi
+          notes='Unsigned Linux (amd64 .deb) and Windows (x64 NSIS) desktop preview. The workflow verified package installation and local dashboard launch; it did not verify Muse login, MFA, authenticated sessions, or cloud tasks. Verify downloads against SHA256SUMS before installing.'
+          cd "$RUNNER_TEMP/release-assets"
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+            --title "Muse Hub $TAG" --notes "$notes" "${flags[@]}" ./*.deb ./*.exe SHA256SUMS

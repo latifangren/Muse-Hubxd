@@ -1,84 +1,212 @@
-name: Native desktop
+name: CI
 
 on:
   push:
-    paths:
-      - desktop/**
-      - .github/workflows/desktop.yml
+    branches: ['**']
   pull_request:
-    paths:
-      - desktop/**
-      - .github/workflows/desktop.yml
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      force-native:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: desktop-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  desktop:
+  quick:
+    name: Quick checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      native: ${{ steps.changes.outputs.native }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Detect documentation-only changes
+        id: changes
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          FORCE_NATIVE: ${{ inputs.force-native }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          native=true
+          # If the comparison base is absent (e.g. a multi-commit push), run native CI.
+          if [[ "$FORCE_NATIVE" != true && "$EVENT_NAME" =~ ^(pull_request|push)$ && "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]] &&
+              git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            git diff --no-renames --name-only -z "$BASE_SHA" HEAD -- > "$RUNNER_TEMP/ci-paths"
+            native=false
+            while IFS= read -r -d '' path; do
+              case "$path" in
+                README.md|CHANGELOG.md|CONTRIBUTING.md|SECURITY.md|CODE_OF_CONDUCT.md|CODEOWNERS|LICENSE|CLAUDE.md|docs/*.md|.github/ISSUE_TEMPLATE/*|.github/pull_request_template.md) ;;
+                *) native=true; break ;;
+              esac
+            done < "$RUNNER_TEMP/ci-paths"
+          fi
+          echo "native=$native" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+          components: rustfmt
+      - run: cargo fmt --manifest-path desktop/src-tauri/Cargo.toml -- --check
+      - run: npm --prefix desktop run test:ui
+      - run: python3 desktop/tests/fixtures/selfcheck.py
+      - run: python3 scripts/ci/check_docs.py
+      - name: Validate GitHub Actions workflows with actionlint
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz \
+            --output actionlint.tar.gz
+          echo '8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  actionlint.tar.gz' | sha256sum --check
+          tar -xzf actionlint.tar.gz actionlint
+          cd "$GITHUB_WORKSPACE"
+          "$RUNNER_TEMP/actionlint" -color
+
+  native:
+    name: Native (${{ matrix.runner }})
+    needs: quick
+    if: needs.quick.outputs.native == 'true'
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+        include:
+          - runner: ubuntu-24.04
+            bundle: deb
+            extension: deb
+          - runner: windows-latest
+            bundle: nsis
+            extension: exe
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
     env:
       CARGO_BUILD_JOBS: 1
       CARGO_PROFILE_DEV_DEBUG: 0
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: desktop/package-lock.json
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
-          components: rustfmt
+          toolchain: stable
+          components: clippy
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: desktop/src-tauri
+          save-if: ${{ github.event_name == 'push' && github.ref_name == github.event.repository.default_branch }}
       - name: Install Linux system dependencies
         if: runner.os == 'Linux'
         run: >-
           sudo apt-get update && sudo apt-get install -y
           build-essential libssl-dev libwebkit2gtk-4.1-dev libgtk-3-dev
           librsvg2-dev patchelf xvfb dbus-x11 ffmpeg x11-utils libxtst6
-      - run: npm --prefix desktop ci
-      - run: cargo fmt --manifest-path desktop/src-tauri/Cargo.toml -- --check
-      - run: npm --prefix desktop run test:ui
-      - run: npm --prefix desktop run test:native
+      - run: npm --prefix desktop ci --no-audit
+      - run: npm --prefix desktop run test:native -- --locked
+      - run: cargo clippy --manifest-path desktop/src-tauri/Cargo.toml --locked --all-targets --all-features -- -D warnings
       - name: Build isolated Linux test application
         if: runner.os == 'Linux'
-        run: npm --prefix desktop run build -- --debug --features test-fixture --config src-tauri/tauri.test.conf.json
+        run: >-
+          npm --prefix desktop run build -- --debug --features test-fixture
+          --config src-tauri/tauri.test.conf.json -- --locked
       - name: Test real WebKitGTK account isolation
         if: runner.os == 'Linux'
+        shell: bash
         run: >-
           xvfb-run -a -s '-screen 0 1366x900x24' dbus-run-session --
-          python3 desktop/tests/headless_smoke.py
-          --output "${{ runner.temp }}/muse-headless"
-      - name: Build production Linux package
-        if: runner.os == 'Linux'
-        run: npm --prefix desktop run bundle -- --bundles deb
-      - name: Build production Windows installer
-        if: runner.os == 'Windows'
-        run: npm --prefix desktop run bundle -- --bundles nsis
-      - name: Upload native packages
-        uses: actions/upload-artifact@v4
-        with:
-          name: muse-hub-${{ runner.os }}
-          if-no-files-found: error
-          path: |
-            desktop/src-tauri/target/release/bundle/deb/*.deb
-            desktop/src-tauri/target/release/bundle/nsis/*.exe
-      - name: Upload Linux test evidence
+          python3 desktop/tests/headless_smoke.py --output "$RUNNER_TEMP/muse-headless"
+      - name: Upload Linux fixture evidence
         if: always() && runner.os == 'Linux'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: muse-hub-headless-evidence
           if-no-files-found: ignore
           path: |
             ${{ runner.temp }}/muse-headless/*.json
+            ${{ runner.temp }}/muse-headless/*.jsonl
             ${{ runner.temp }}/muse-headless/*.log
             ${{ runner.temp }}/muse-headless/*.png
+      - name: Build production package
+        run: npm --prefix desktop run bundle -- --bundles ${{ matrix.bundle }} -- --locked
+      - name: Smoke-test the Linux package
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          shopt -s nullglob
+          packages=(desktop/src-tauri/target/release/bundle/deb/*.deb)
+          if [[ ${#packages[@]} -ne 1 ]]; then
+            echo '::error::Expected exactly one production .deb package.'
+            exit 1
+          fi
+          xvfb-run -a -s '-screen 0 1366x900x24' dbus-run-session -- \
+            python3 desktop/tests/package_smoke.py --package "${packages[0]}" \
+            --output "$RUNNER_TEMP/muse-package-smoke"
+      - name: Smoke-test the Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $installers = @(Get-ChildItem -LiteralPath 'desktop/src-tauri/target/release/bundle/nsis' -Filter '*.exe' -File)
+          if ($installers.Count -ne 1) { throw 'Expected exactly one production NSIS installer.' }
+          pwsh -NoProfile -File desktop/tests/package_smoke.ps1 -Installer ($installers[0].FullName) `
+            -OutDir (Join-Path $env:RUNNER_TEMP 'muse-package-smoke')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Upload package smoke evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: muse-hub-package-evidence-${{ runner.os }}
+          if-no-files-found: ignore
+          path: |
+            ${{ runner.temp }}/muse-package-smoke/result.json
+            ${{ runner.temp }}/muse-package-smoke/installer.log
+            ${{ runner.temp }}/muse-package-smoke/native.log
+            ${{ runner.temp }}/muse-package-smoke/installer.stdout.log
+            ${{ runner.temp }}/muse-package-smoke/installer.stderr.log
+            ${{ runner.temp }}/muse-package-smoke/native.stdout.log
+            ${{ runner.temp }}/muse-package-smoke/native.stderr.log
+      - name: Upload native package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: muse-hub-${{ runner.os }}
+          if-no-files-found: error
+          path: desktop/src-tauri/target/release/bundle/${{ matrix.bundle }}/*.${{ matrix.extension }}
+
+  ci:
+    name: ci
+    needs: [quick, native]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require successful checks and only intentional skips
+        shell: bash
+        env:
+          QUICK_RESULT: ${{ needs.quick.result }}
+          NATIVE_RESULT: ${{ needs.native.result }}
+          NATIVE_REQUIRED: ${{ needs.quick.outputs.native }}
+        run: |
+          if [[ "$QUICK_RESULT" == success ]] &&
+            { [[ "$NATIVE_REQUIRED" == true && "$NATIVE_RESULT" == success ]] ||
+              [[ "$NATIVE_REQUIRED" == false && "$NATIVE_RESULT" == skipped ]]; }; then
+            exit 0
+          fi
+          echo "::error::CI gate failed: quick=$QUICK_RESULT native=$NATIVE_RESULT native_required=$NATIVE_REQUIRED"
+          exit 1

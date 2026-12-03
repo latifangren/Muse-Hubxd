@@ -214,8 +214,7 @@ impl AccountWindows {
             );
         let result = self.build(
             app,
-            account.id,
-            generation,
+            (account.id, generation),
             &label,
             WebviewUrl::External(self.policy.target.clone()),
             None,
@@ -228,21 +227,19 @@ impl AccountWindows {
     }
 
     fn remove_generation(&self, id: Uuid, generation: Uuid) {
-        if let Ok(mut groups) = self.groups.lock() {
-            if groups
+        if let Ok(mut groups) = self.groups.lock()
+            && groups
                 .get(&id)
                 .is_some_and(|group| group.generation == generation)
-            {
-                groups.remove(&id);
-            }
+        {
+            groups.remove(&id);
         }
     }
 
     fn build(
         &self,
         app: &AppHandle,
-        id: Uuid,
-        generation: Uuid,
+        (id, generation): (Uuid, Uuid),
         label: &str,
         url: WebviewUrl,
         features: Option<NewWindowFeatures>,
@@ -277,13 +274,12 @@ impl AccountWindows {
             if popup {
                 if matches!(event, WindowEvent::Destroyed) {
                     let state = event_app.state::<AppState>();
-                    if let Ok(mut groups) = state.windows.groups.lock() {
-                        if let Some(group) = groups
+                    if let Ok(mut groups) = state.windows.groups.lock()
+                        && let Some(group) = groups
                             .get_mut(&id)
                             .filter(|group| group.generation == generation)
-                        {
-                            group.popups.remove(&event_label);
-                        }
+                    {
+                        group.popups.remove(&event_label);
                     }
                 }
             } else if matches!(
@@ -348,8 +344,7 @@ impl AccountWindows {
         // Starting at about:blank preserves opener/postMessage and delayed navigation.
         let result = self.build(
             app,
-            id,
-            generation,
+            (id, generation),
             &label,
             WebviewUrl::External(Url::parse("about:blank").expect("static blank URL")),
             Some(features),
@@ -370,13 +365,12 @@ impl AccountWindows {
                 }
             }
             Err(_) => {
-                if let Ok(mut groups) = self.groups.lock() {
-                    if let Some(group) = groups
+                if let Ok(mut groups) = self.groups.lock()
+                    && let Some(group) = groups
                         .get_mut(&id)
                         .filter(|group| group.generation == generation)
-                    {
-                        group.popups.remove(&label);
-                    }
+                {
+                    group.popups.remove(&label);
                 }
                 eprintln!("Popup Muse tidak dapat dibuat.");
                 NewWindowResponse::Deny
@@ -462,12 +456,11 @@ async fn destroy_and_wait(window: WebviewWindow) -> Result<(), String> {
     let (sender, receiver) = tokio::sync::oneshot::channel();
     let sender = Mutex::new(Some(sender));
     window.on_window_event(move |event| {
-        if matches!(event, WindowEvent::Destroyed) {
-            if let Ok(mut sender) = sender.lock() {
-                if let Some(sender) = sender.take() {
-                    let _ = sender.send(());
-                }
-            }
+        if matches!(event, WindowEvent::Destroyed)
+            && let Ok(mut sender) = sender.lock()
+            && let Some(sender) = sender.take()
+        {
+            let _ = sender.send(());
         }
     });
     window

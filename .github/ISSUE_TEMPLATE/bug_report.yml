@@ -1,0 +1,46 @@
+name: Bug report
+description: Laporkan masalah yang dapat direproduksi pada klien Muse Hub.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Jangan sertakan token, cookie, OTP, isi chat pribadi, atau profil akun.
+        Untuk kerentanan keamanan, ikuti SECURITY.md di repositori.
+  - type: input
+    id: version
+    attributes:
+      label: Versi aplikasi atau commit
+      placeholder: 0.1.0 / commit / build dari source
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: OS dan runtime
+      placeholder: Ubuntu 24.04 + WebKitGTK / Windows 11 + versi WebView2
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Langkah reproduksi
+      description: Gunakan profil sintetis bila memungkinkan.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Hasil yang diharapkan
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Hasil yang terjadi
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Log atau screenshot yang sudah disensor
+      description: Opsional. Periksa kembali bahwa data akun tidak ikut terunggah.

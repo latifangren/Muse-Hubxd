@@ -8,16 +8,18 @@ Runtime dependencies include libX11, libXtst (XTest), ffmpeg, Xvfb and a D-Bus
 session. Popup activation uses real XTest keyboard input, not JavaScript clicks
 or relaxed WebKit popup policies.
 
-From the repository root, using a **new** output path:
+From the repository root, using the default binary and output location:
 
 ```sh
 xvfb-run -a -s '-screen 0 1366x900x24' dbus-run-session -- \
-  python3 desktop/tests/headless_smoke.py \
-  --binary desktop/src-tauri/target/debug/muse-hub-desktop \
-  --output /tmp/opencode/muse-multiaccount-validation-run1
+  python3 desktop/tests/headless_smoke.py
 ```
 
-Omit `--output` to create a unique directory under `/tmp/opencode` automatically.
+The default binary is `desktop/src-tauri/target/debug/muse-hub-desktop`, resolved
+relative to the repository rather than the current directory. Relative paths
+passed via `--binary` or `--output` are resolved from the current directory.
+Omit `--output` to create a unique directory in the system temporary location
+(Python's `tempfile` honors `TMPDIR` when set to a usable directory).
 `--timeout` bounds each native launch (default 180 seconds). Existing output
 directories are refused to prevent accidental profile reuse. XDG data/config/cache
 and HOME point only inside this run's output; both launches reuse that isolated

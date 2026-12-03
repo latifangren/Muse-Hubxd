@@ -81,11 +81,10 @@ Fixture integrasi native Linux memerlukan Python 3, Xvfb (`xvfb-run`), DBus (`db
 
 ```sh
 npm --prefix desktop run build -- --debug --features test-fixture --config src-tauri/tauri.test.conf.json
-mkdir -p /tmp/opencode
 xvfb-run -a -s '-screen 0 1366x900x24' dbus-run-session -- npm --prefix desktop run test:headless -- --binary src-tauri/target/debug/muse-hub-desktop
 ```
 
-Skrip memakai server HTTP loopback dan profil baru terisolasi, membuat rekaman/screenshot di direktori unik `/tmp/opencode/muse-multiaccount-validation-*`. Perintah npm berjalan dari `desktop`, sehingga argumen binary di atas relatif ke direktori itu. Cold restart menggunakan penutupan jendela normal; cleanup paksa saat gagal bukan bukti persistensi.
+Skrip memakai server HTTP loopback dan profil baru terisolasi, membuat rekaman/screenshot di direktori sementara unik `muse-multiaccount-validation-*` pada temp sistem. Gunakan `--output <direktori-baru>` untuk memilih lokasi bukti. Perintah npm berjalan dari `desktop`, sehingga argumen binary eksplisit di atas relatif ke direktori itu. Cold restart menggunakan penutupan jendela normal; cleanup paksa saat gagal bukan bukti persistensi.
 
 Harness mengirim input keyboard native melalui XTest untuk mengaktifkan popup sebagai interaksi pengguna, sesuai kebijakan WebKit. Ini tidak melonggarkan kebijakan popup produksi dan tidak membuktikan keberhasilan OAuth penyedia.
 
@@ -102,7 +101,9 @@ npm --prefix desktop run bundle -- --bundles deb
 npm --prefix desktop run bundle -- --bundles nsis
 ```
 
-Output normal berada di `desktop/src-tauri/target/release/bundle/` tanpa override Cargo. Optimized release dan Windows/NSIS belum diuji. Paket yang sudah berhasil dibuat memakai **konfigurasi produksi debug**, melalui `npm --prefix desktop run bundle -- --debug --bundles deb`, dengan output `desktop/src-tauri/target/debug/bundle/deb/Muse Hub_0.1.0_amd64.deb`. Artefak build tidak disertakan dalam repo. Isi paket telah diperiksa, tetapi instalasi pada OS belum diuji; ukuran/hash tercatat di rekaman validasi. Build fixture tidak digunakan sebagai paket distribusi.
+Output normal berada di `desktop/src-tauri/target/release/bundle/` tanpa override Cargo. Build paket release Linux/NSIS versi sebelumnya sudah lulus CI pada commit `f7ddd49`; instalasi OS serta runtime Windows belum diuji. Paket lokal yang diperiksa memakai **konfigurasi produksi debug**, melalui `npm --prefix desktop run bundle -- --debug --bundles deb`, dengan output `desktop/src-tauri/target/debug/bundle/deb/Muse Hub_0.1.0_amd64.deb`. Artefak build tidak disertakan dalam repo; ukuran/hash dan run remote tercatat di [rekaman validasi](../research/tauri-client-validation.md). Build fixture tidak digunakan sebagai paket distribusi.
+
+Workflow baru menambahkan pemeriksaan install/launch pada runner GitHub-hosted yang sekali pakai. Skripnya menolak host pengembangan dan runner pribadi; pemasangan paket mengubah sistem runner. Hasil baru dicatat setelah run selesai. Lihat [workflow GitHub dan rilis](github-workflows.md) untuk artefak, checksum, serta batas distribusi preview.
 
 ## Batas bukti dan akses native
 

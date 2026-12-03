@@ -1,0 +1,93 @@
+name: Security
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: '19 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  secrets:
+    name: Git history secret scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan checked-out Git history with Gitleaks
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz \
+            --output gitleaks.tar.gz
+          echo '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tar.gz' | sha256sum --check
+          tar -xzf gitleaks.tar.gz gitleaks
+          printf '[extend]\nuseDefault = true\n' > "$RUNNER_TEMP/gitleaks.toml"
+          touch "$RUNNER_TEMP/gitleaks.ignore"
+          # Scan the Git database, not the worktree, so a PR cannot supply an ignore file.
+          # Never print findings, arbitrary commit messages, filenames, or detector diagnostics.
+          status=0
+          ./gitleaks git --config "$RUNNER_TEMP/gitleaks.toml" \
+            --gitleaks-ignore-path "$RUNNER_TEMP/gitleaks.ignore" --ignore-gitleaks-allow \
+            --log-opts='--all --diff-merges=first-parent' --redact=100 --exit-code=3 \
+            "$GITHUB_WORKSPACE/.git" >/dev/null 2>&1 || status=$?
+          case "$status" in
+            0) echo 'No secrets detected in the checked-out history.' ;;
+            3) echo '::error::Potential secret found in Git history. Investigate locally with Gitleaks; CI does not expose findings.' ;;
+            *) echo '::error::Gitleaks could not complete the scan. Detector output is withheld.' ;;
+          esac
+          exit "$status"
+
+  rust-audit:
+    name: Desktop Cargo audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Audit desktop Cargo.lock
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP"
+          tool=cargo-audit-x86_64-unknown-linux-gnu-v0.23.0
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://github.com/rustsec/rustsec/releases/download/cargo-audit/v0.23.0/$tool.tgz" \
+            --output cargo-audit.tgz
+          echo 'b77993532b253fcbf550996d7716465ec3d734d4e74e7f87bfb65a19add0fb59  cargo-audit.tgz' | sha256sum --check
+          tar -xzf cargo-audit.tgz "$tool/cargo-audit"
+          test -f "$GITHUB_WORKSPACE/desktop/src-tauri/Cargo.lock"
+          "./$tool/cargo-audit" audit --file "$GITHUB_WORKSPACE/desktop/src-tauri/Cargo.lock"
+
+  npm-audit:
+    name: Desktop npm audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Audit desktop npm lockfile without installing packages
+        shell: bash
+        run: |
+          audit_dir=$(mktemp -d "$RUNNER_TEMP/npm-audit.XXXXXX")
+          cp desktop/package.json desktop/package-lock.json "$audit_dir/"
+          cd "$audit_dir"
+          touch user.npmrc global.npmrc
+          npm audit --audit-level=low --ignore-scripts --registry=https://registry.npmjs.org \
+            --userconfig="$audit_dir/user.npmrc" --globalconfig="$audit_dir/global.npmrc"

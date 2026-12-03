@@ -33,7 +33,7 @@ fn install_dashboard_close_handler(window: &WebviewWindow) {
             if let Err(error) = result {
                 state.shutting_down.store(false, Ordering::SeqCst);
                 let message = serde_json::to_string(&error).expect("string serialization");
-                if dashboard.eval(&format!(
+                if dashboard.eval(format!(
                     "window.dispatchEvent(new CustomEvent('muse-hub-error', {{ detail: {message} }}));"
                 )).is_err() {
                     eprintln!("Pesan kegagalan penutupan tidak dapat ditampilkan pada dashboard.");
@@ -86,12 +86,10 @@ fn main() {
                 if payload.event() == tauri::webview::PageLoadEvent::Finished
                     && window.label() == "dashboard"
                     && windows::dashboard_url_allowed(payload.url())
+                    && let Some(driver) = &driver
+                    && window.eval(driver).is_err()
                 {
-                    if let Some(driver) = &driver {
-                        if window.eval(driver).is_err() {
-                            eprintln!("Driver pengujian dashboard tidak dapat dijalankan.");
-                        }
-                    }
+                    eprintln!("Driver pengujian dashboard tidak dapat dijalankan.");
                 }
             });
             let dashboard = builder.build()?;

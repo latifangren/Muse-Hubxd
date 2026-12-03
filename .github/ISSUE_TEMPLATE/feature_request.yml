@@ -1,0 +1,25 @@
+name: Feature request
+description: Usulkan perbaikan klien desktop Muse Hub.
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Masalah atau kebutuhan
+      description: Jelaskan pekerjaan yang ingin Anda selesaikan.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Perilaku yang diusulkan
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatif yang sudah dicoba
+  - type: input
+    id: platform
+    attributes:
+      label: OS yang terkait
+      placeholder: Linux / Windows / keduanya

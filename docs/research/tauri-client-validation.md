@@ -1,8 +1,20 @@
 # Validasi Klien Tauri
 
+## Pemeriksaan Kesiapan Repo Publik, 4 Desember 2026
+
+**Hasil lokal:** format dan Clippy tanpa warning lulus. Rust tests lulus 13/13 pada konfigurasi default dan 13/13 pada fitur fixture; setelah perbaikan lint, binary fixture dibangun ulang dan pengujian native dua fase lulus dalam 35 detik. Kedua fase ditutup normal melalui `WM_DELETE_WINDOW`, exit 0, tanpa jendela native tersisa. Unit test UI 16/16 dan self-check Python 8/8 juga lulus.
+
+Actionlint/ShellCheck, pemeriksaan tautan lokal, deteksi perubahan CI, gate `ci`, serta validasi versi rilis lulus pemeriksaan lokal. Teks GPL v3 cocok dengan salinan sistem dan metadata paket memakai `GPL-3.0-only`. Gitleaks tidak menemukan secret dalam 16 commit riwayat maupun snapshot working tree. Cargo audit dan npm audit melaporkan nol kerentanan; Cargo audit mencatat peringatan pemeliharaan `RUSTSEC-2026-0543` untuk `chrono 0.4.45`, bukan kerentanan yang diabaikan.
+
+Bukti sementara tersimpan pada mesin validator di `/tmp/opencode/muse-ci-verification/final.QCTnim/`, `/tmp/opencode/muse-ci-verification/rust-final.lIFDnS/` (`commands.tsv`, `headless/result.json`), dan `/tmp/opencode/muse-fixer-clippy.log`. Ringkasan ini menjadi rekaman portabel; direktori tersebut tidak didistribusikan sebagai artefak produk.
+
+**CI remote sebelumnya:** [run 47176685610](https://github.com/latifangren/Muse-Hubxd/actions/runs/47176685610) pada commit `f7ddd49432bf5d7677c7702c559ee602080fc602` selesai sukses untuk Ubuntu 24.04 dan Windows. Kedua job menjalankan Rust tests dan build paket produksi release (`.deb`/NSIS); Linux juga menjalankan fixture WebKitGTK. Run tersebut tidak memasang paket atau membuka aplikasi Windows, dan tidak mencakup perubahan workflow maupun perbaikan Clippy pada checkout ini.
+
+Workflow baru menambahkan smoke install/launch pada runner GitHub-hosted. Validasi sintaks dan guard lokalnya sudah lulus; eksekusi instalasi serta workflow rilis baru masih `NOT_RUN`. Tidak ada installer yang dijalankan pada host pengembangan. Login/MFA/chat, persistensi akun Muse terautentikasi, dan task cloud tetap `BLOCKED` oleh kebutuhan akun/layanan nyata.
+
 ## Validasi Multiakun Linux, 4 Desember 2026
 
-**Hasil:** fungsi lokal multiakun lulus unit test dan fixture native Linux; dashboard produksi serta halaman login publik Muse tampil dan paket `.deb` debug berhasil dibuat. Instalasi paket, autentikasi Muse, layanan cloud, dan Windows belum terverifikasi. Fixture menggunakan akun/marker sintetis, bukan kredensial Muse. Koordinator meninjau hasil serta lima screenshot; hasil shell satu akun di bagian historis tetap terpisah.
+**Hasil:** fungsi lokal multiakun lulus unit test dan fixture native Linux; dashboard produksi serta halaman login publik Muse tampil dan paket `.deb` debug berhasil dibuat. Build/packaging remote Linux dan Windows tercatat pada bagian kesiapan repo di atas. Instalasi paket, autentikasi Muse, layanan cloud, dan runtime Windows belum terverifikasi. Fixture menggunakan akun/marker sintetis, bukan kredensial Muse. Koordinator meninjau hasil serta lima screenshot; hasil shell satu akun di bagian historis tetap terpisah.
 
 | ID | Klaim/input | Pemilik | Status | Batas bukti saat ini |
 | --- | --- | --- | --- | --- |
@@ -15,7 +27,8 @@
 | M7 | Pembuatan paket `.deb` Linux debug | Agen validasi | PASS | Bundle exit 0; `dpkg-deb --info` dan `--contents` exit 0. Identitas artefak di bawah. |
 | M8 | Instalasi paket Linux pada OS | Agen validasi | NOT_RUN | Inspeksi isi paket dan menjalankan binary build bukan uji instalasi paket. |
 | L2 | Halaman Muse publik pada klien multiakun saat ini | Agen validasi, ditinjau koordinator | PASS | Klik native Buka Muse membuka Akun utama; screenshot memperlihatkan logo Meta/Muse, kolom mobile/email, dan Continue. Form tidak dikirim. Dashboard ditutup normal, exit 0. Inspector gagal membaca URL; URL akhir tidak diverifikasi langsung. |
-| W2 | Build, packaging, dan runtime Windows | Agen validasi/pemilik | BLOCKED | Belum ada hasil host Windows; konfigurasi workflow saja bukan `PASS`. |
+| W2 | Rust tests dan packaging Windows versi sebelumnya | GitHub Actions | PASS | Run remote di atas lulus pada commit `f7ddd49`; bukan bukti instalasi atau runtime, dan belum menguji checkout ini. |
+| W3 | Instalasi, runtime, dan isolasi sesi Windows | Agen validasi/pemilik | BLOCKED | Belum dijalankan pada host Windows. Smoke installer workflow baru masih menunggu eksekusi. |
 | A3 | Login Muse/MFA, chat, restart terautentikasi, switch/logout dua akun | Pemilik repo | BLOCKED | Memerlukan akun nyata dan observasi masing-masing OS. Fixture tidak menggantikan pengujian ini. |
 | C1 | Browser VM/takeover, login sosial, upload/download, task cloud saat PC mati | Pemilik repo | BLOCKED | Memerlukan akun/layanan nyata; belum diuji. |
 
@@ -32,13 +45,13 @@ Fixture native exit 0 dalam 35,09 detik: dua fase berakhir normal dengan exit 0,
 
 Hasil 13+13 test Rust, 16 test UI, build fixture, format Rust, dan pemeriksaan sintaks menggunakan bukti sebelumnya dengan hash sumber/build yang dicocokkan ulang; bukan semuanya dijalankan ulang pada run ketiga. Self-check fixture 6/6 dan pemeriksaan AST Python juga lulus. Dua percobaan harness sebelumnya diperbaiki pada aktivasi popup melalui user gesture XTest dan pemetaan judul/ID window native; itu bukan kegagalan autentikasi Muse. Bug penutupan dashboard yang teridentifikasi juga diperbaiki dan alur shutdown normal di atas telah lulus.
 
-Paket debug produksi selesai dalam 56,16 detik: `desktop/src-tauri/target/debug/bundle/deb/Muse Hub_0.1.0_amd64.deb`, **5.568.642 byte**, SHA-256 `ba5176143d316c0850eccd318c7483451d04a2e100226c070516d41658d22359`. Ini build debug tidak teroptimasi, bukan release; instalasi OS belum diuji. Workflow release/Windows baru konfigurasi, belum hasil CI.
+Paket debug produksi selesai dalam 56,16 detik: `desktop/src-tauri/target/debug/bundle/deb/Muse Hub_0.1.0_amd64.deb`, **5.568.642 byte**, SHA-256 `ba5176143d316c0850eccd318c7483451d04a2e100226c070516d41658d22359`. Ini artefak debug lokal, terpisah dari paket release hasil CI remote di atas; instalasi OS belum diuji. Workflow draft release baru belum dijalankan.
 
 Pemeriksaan publik tambahan memakai binary produksi yang sama, tanpa rebuild: satu klik XTest pada Buka Muse membuka jendela Akun utama. Koordinator melihat halaman login Muse pada screenshot; tidak ada login yang dikirim. Perintah `xvfb-run -a -s '-screen 0 1366x900x24' dbus-run-session -- python3 /tmp/opencode/muse-public-final-Gj9LptkI/public-smoke.py` exit 0 dalam 15,08 detik; OCR exit 0. Penutupan dashboard menghasilkan exit 0 tanpa jendela aplikasi tersisa atau cleanup paksa. Inspector menutup koneksi, sehingga pemeriksaan ini membuktikan render publik, bukan pembacaan URL akhir atau autentikasi.
 
 Ringkasan ini adalah bukti yang disimpan dalam repo. Artefak mentah sementara berada di `/tmp/opencode/muse-multiaccount-final-nF1aVfR8/`, termasuk `commands.jsonl`, `reused-evidence.json`, hasil headless/produksi, dan screenshot. Bukti publik tambahan berada di `/tmp/opencode/muse-public-final-Gj9LptkI/`, termasuk `result.json`, `commands.jsonl`, dan `muse-public.png`. Path dan skrip pemeriksaan publik tersebut hanya pada mesin validator dan bukan tautan/tooling portabel; tidak ada log besar, cookie, atau kredensial yang disalin ke repo.
 
-Perintah pengujian untuk checkout baru dan packaging ada di [panduan](../operations/tauri-first-login.md). Fixture memakai fitur `test-fixture` serta konfigurasi terpisah; build produksi tidak memakai URL/driver pengujian. Tidak perlu RDP interaktif untuk fixture Linux, tetapi penggunaan klien/login nyata tetap memerlukan GUI. Hasil lokal ini tidak menggantikan A3/C1/W2 yang masih terblokir.
+Perintah pengujian untuk checkout baru dan packaging ada di [panduan](../operations/tauri-first-login.md). Fixture memakai fitur `test-fixture` serta konfigurasi terpisah; build produksi tidak memakai URL/driver pengujian. Tidak perlu RDP interaktif untuk fixture Linux, tetapi penggunaan klien/login nyata tetap memerlukan GUI. Hasil lokal ini tidak menggantikan A3/C1/W3 yang masih terblokir.
 
 ## Rekaman Historis Shell Satu Akun (Commit `61fab1c`)
 

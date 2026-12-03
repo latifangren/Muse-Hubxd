@@ -4,7 +4,7 @@ Target produk adalah klien multiakun Muse dengan sesi lokal terpisah; pekerjaan 
 
 **Arah disepakati:** Tauri 2 untuk Windows/Linux ([ADR 0001](../decisions/0001-tauri-native-client.md)). **Koreksi ruang lingkup:** pemilik mengonfirmasi proyek belum pernah deploy atau login Muse nyata. Ini pengembangan prototipe; backup, kompatibilitas data pengguna lama, dan pemulihan versi lama bukan prasyarat pengiriman pertama. Skema SQLite dapat disesuaikan selama prototipe.
 
-Klien di [`desktop/`](../../desktop/package.json) memiliki dashboard lokal, metadata JSON, pengelolaan profil/jendela multiakun, dan popup terkait. Unit test, fixture native Linux, dashboard produksi, tampilan halaman login publik Muse, serta pembuatan `.deb` debug lulus; instalasi paket, autentikasi/layanan Muse, serta Windows belum terverifikasi. [Roadmap Chrome](implementation-roadmap.md) tetap historis. **Fungsi lokal yang diuji tanpa RDP terpisah dari kompatibilitas layanan Muse yang memerlukan akun nyata.** Rincian ada di [rekaman validasi](../research/tauri-client-validation.md).
+Klien di [`desktop/`](../../desktop/package.json) memiliki dashboard lokal, metadata JSON, pengelolaan profil/jendela multiakun, dan popup terkait. Unit test, fixture native Linux, dashboard produksi, tampilan halaman login publik Muse, serta pembuatan `.deb` debug lulus. Build/packaging versi sebelumnya lulus CI Linux/Windows; instalasi paket, autentikasi/layanan Muse, serta runtime Windows belum terverifikasi. [Roadmap Chrome](implementation-roadmap.md) tetap historis. **Fungsi lokal yang diuji tanpa RDP terpisah dari kompatibilitas layanan Muse yang memerlukan akun nyata.** Rincian ada di [rekaman validasi](../research/tauri-client-validation.md).
 
 ## 1. Validasi fungsi lokal tanpa RDP
 
@@ -26,7 +26,7 @@ Ukur seluruh pohon proses saat idle, satu/dua akun terbuka, dan setelah ditutup 
 
 ## 5. Paket percobaan Windows/Linux
 
-**Lulus Linux:** `.deb` debug produksi berhasil dibuat dan diperiksa dengan `dpkg-deb`; dashboard produksi tampil, menolak override fixture, dan ditutup normal exit 0. **Belum diuji:** instalasi OS, optimized release, dan Windows/NSIS. Workflow yang dikonfigurasi bukan hasil CI Windows. Binary fixture tidak didistribusikan sebagai klien produksi. Tidak ada kewajiban konversi profil lama atau backup/restore sebagai gerbang prototipe.
+**Lulus lokal Linux:** `.deb` debug produksi berhasil dibuat dan diperiksa dengan `dpkg-deb`; dashboard produksi tampil, menolak override fixture, dan ditutup normal exit 0. **Lulus CI versi sebelumnya:** Rust tests dan build paket release `.deb`/NSIS pada commit `f7ddd49`, sebagaimana dicatat pada rekaman validasi. **Belum diuji:** instalasi OS, runtime Windows, serta workflow baru yang menambahkan smoke installer. Binary fixture tidak didistribusikan sebagai klien produksi. Tidak ada kewajiban konversi profil lama atau backup/restore sebagai gerbang prototipe.
 
 ## Pemilik validasi dan batas pekerjaan
 

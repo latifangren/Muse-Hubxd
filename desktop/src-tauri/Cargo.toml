@@ -1,6 +1,7 @@
 [package]
 name = "muse-hub-desktop"
 version = "0.1.0"
+license = "GPL-3.0-only"
 description = "Native multi-account Muse desktop client"
 edition = "2024"
 

@@ -1,7 +1,10 @@
 """Local HTTP-only checks; does not launch a native application or X11 client."""
+from contextlib import redirect_stdout
 import importlib.util
+import io
 import json
 from pathlib import Path
+import sys
 import tempfile
 import threading
 import unittest
@@ -16,7 +19,7 @@ spec.loader.exec_module(harness)
 
 class FixtureChecks(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory(prefix="muse-fixture-selfcheck-", dir="/tmp/opencode")
+        self.temp = tempfile.TemporaryDirectory(prefix="muse-fixture-selfcheck-")
         self.server = harness.FixtureServer(Path(self.temp.name), native_actions=False)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
@@ -133,6 +136,30 @@ class FixtureChecks(unittest.TestCase):
         for invalid in [True, 0, -1, 2**32, "123", 1.5]:
             with self.subTest(window_id=invalid), self.assertRaisesRegex(ValueError, "32-bit integer"):
                 x11.match(window_id=invalid)
+
+
+class CliChecks(unittest.TestCase):
+    def test_default_binary_is_anchored_and_output_uses_standard_temp(self):
+        with tempfile.TemporaryDirectory() as temp, patch.object(sys, "argv", ["headless_smoke.py"]), \
+                patch.object(harness.tempfile, "mkdtemp", return_value=temp) as mkdtemp, \
+                patch.object(harness, "run", return_value={"status": "passed"}) as run, redirect_stdout(io.StringIO()):
+            self.assertEqual(harness.main(), 0)
+            args, output = run.call_args.args
+            self.assertEqual(args.binary, Path(__file__).resolve().parents[2] /
+                             "src-tauri/target/debug/muse-hub-desktop")
+            self.assertEqual(output, Path(temp))
+            mkdtemp.assert_called_once_with(prefix="muse-multiaccount-validation-")
+
+    def test_explicit_binary_stays_relative_and_output_is_created(self):
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp) / "evidence"
+            with patch.object(sys, "argv", ["headless_smoke.py", "--binary", "relative/app", "--output", str(output)]), \
+                    patch.object(harness, "run", return_value={"status": "passed"}) as run, redirect_stdout(io.StringIO()):
+                self.assertEqual(harness.main(), 0)
+                args, actual_output = run.call_args.args
+                self.assertEqual(args.binary, Path("relative/app"))
+                self.assertEqual(actual_output, output.resolve())
+                self.assertTrue(actual_output.is_dir())
 
 
 if __name__ == "__main__":
