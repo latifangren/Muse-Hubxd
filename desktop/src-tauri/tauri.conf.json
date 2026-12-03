@@ -3,15 +3,22 @@
   "productName": "Muse Hub",
   "version": "0.1.0",
   "identifier": "com.musehub.desktop",
-  "build": {},
+  "build": {
+    "frontendDist": "../ui"
+  },
   "app": {
     "windows": [],
-    "withGlobalTauri": false,
+    "withGlobalTauri": true,
     "security": {
-      "capabilities": []
+      "capabilities": ["dashboard"],
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; frame-src 'none'; form-action 'none'"
     }
   },
   "bundle": {
-    "active": false
+    "active": true,
+    "targets": ["deb", "nsis"],
+    "shortDescription": "Klien multiakun Muse",
+    "longDescription": "A local dashboard for managing separate native Muse browser profiles.",
+    "icon": ["icons/icon.png", "icons/icon.ico"]
   }
 }

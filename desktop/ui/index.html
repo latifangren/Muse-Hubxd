@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>Muse Hub</title>
+    <link rel="stylesheet" href="styles.css">
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar" aria-label="Muse Hub">
+        <header class="brand">
+          <span class="brand-mark" aria-hidden="true">m</span>
+          <div><span class="brand-name">Muse Hub</span><span class="brand-caption">Ruang akun Anda</span></div>
+        </header>
+        <div class="sidebar-current"><span class="window-icon" aria-hidden="true"></span>Akun Muse</div>
+        <div class="sidebar-note">
+          <span class="profile-symbol" aria-hidden="true"><span></span><span></span></span>
+          <h2>Terpisah, tetap dekat.</h2>
+          <p>Buka setiap akun dalam jendela Muse sendiri, dengan profil sesi terpisah di perangkat ini.</p>
+        </div>
+        <footer class="sidebar-footer">Dashboard lokal<span>Muse di jendela terpisah</span></footer>
+      </aside>
+
+      <main class="workspace">
+        <header class="page-header">
+          <div>
+            <h1>Akun Muse</h1>
+            <p>Semua akun dalam satu tempat. Pilih akun, lalu buka Muse.</p>
+          </div>
+          <button class="button secondary refresh-button" id="refresh-accounts" type="button">Refresh</button>
+        </header>
+
+        <section class="add-section" aria-labelledby="add-heading">
+          <div class="add-intro">
+            <h2 id="add-heading">Tambahkan akun</h2>
+            <p>Beri nama agar mudah dikenali.</p>
+          </div>
+          <form id="account-form" aria-labelledby="add-heading">
+            <div class="name-field">
+              <label for="account-name">Nama akun <span class="field-required">(wajib)</span></label>
+              <p id="account-name-hint" class="field-hint">Label lokal, bukan email atau login Muse.</p>
+              <input id="account-name" name="name" type="text" required maxlength="60" autocomplete="off" placeholder="Contoh: Akun kerja" aria-describedby="account-name-hint" enterkeyhint="done">
+            </div>
+            <button id="add-account" class="button primary" type="submit">Tambah akun</button>
+          </form>
+        </section>
+
+        <section class="accounts-section" aria-labelledby="accounts-heading">
+          <div class="section-heading">
+            <div class="heading-with-count"><h2 id="accounts-heading">Daftar akun</h2><span id="account-count" class="account-count">— akun</span></div>
+            <button id="close-all" class="button quiet" type="button" disabled>Tutup semua</button>
+          </div>
+          <p id="status" class="status" role="status" aria-live="polite" aria-atomic="true">Memuat akun dari perangkat ini…</p>
+          <p id="error" class="error" role="alert" hidden></p>
+          <ul id="account-list" class="account-list" role="list" aria-labelledby="accounts-heading"></ul>
+          <div id="empty-state" class="empty-state" hidden>
+            <h3>Belum ada akun aktif</h3>
+            <p>Tambahkan nama akun di atas, atau pulihkan akun dari arsip.</p>
+          </div>
+          <div class="archive-toggle">
+            <input type="checkbox" id="show-archived" name="show-archived" aria-controls="archived-section">
+            <label for="show-archived">Tampilkan akun diarsipkan</label>
+          </div>
+        </section>
+
+        <section id="archived-section" class="archived-section" aria-labelledby="archived-heading" hidden>
+          <div class="section-heading"><h2 id="archived-heading">Arsip akun</h2></div>
+          <p class="section-description">Pulihkan akun untuk menampilkannya kembali di daftar utama.</p>
+          <ul id="archived-list" class="account-list" role="list" aria-labelledby="archived-heading"></ul>
+        </section>
+
+        <footer class="workspace-footer">
+          <details class="session-help">
+            <summary>Tentang sesi</summary>
+            <div class="session-copy">
+              <p>Nama akun di sini hanya label lokal. Login dilakukan langsung di jendela Muse, bukan di dashboard ini.</p>
+              <p>Tugas cloud dikelola oleh Muse, bukan oleh dashboard ini. Keberlanjutannya mengikuti layanan Muse. Dashboard ini tidak menyediakan antrean tugas lokal atau menampilkan status login.</p>
+              <p>Arsip menyembunyikan akun dari daftar utama. Profil dan sesi yang tersimpan tidak dihapus.</p>
+            </div>
+          </details>
+          <p class="footer-note">Profil di perangkat ini. Pekerjaan di Muse.</p>
+        </footer>
+      </main>
+    </div>
+
+    <dialog id="rename-dialog" aria-labelledby="rename-heading" aria-describedby="rename-hint">
+      <form id="rename-form" aria-labelledby="rename-heading">
+        <h2 id="rename-heading">Ubah nama akun</h2>
+        <p id="rename-hint" class="dialog-description">Hanya label di dashboard ini yang berubah, bukan akun Muse Anda.</p>
+        <label for="rename-name">Nama akun <span class="field-required">(wajib)</span></label>
+        <input id="rename-name" name="name" type="text" required maxlength="60" autocomplete="off" enterkeyhint="done">
+        <div class="dialog-actions">
+          <button id="cancel-rename" class="button secondary" type="button">Batal</button>
+          <button class="button primary" type="submit">Simpan nama</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="archive-dialog" aria-labelledby="archive-heading" aria-describedby="archive-description">
+      <form id="archive-form" aria-labelledby="archive-heading">
+        <h2 id="archive-heading">Arsipkan akun?</h2>
+        <p id="archive-description" class="dialog-description">Jendela akun akan ditutup dan akun disembunyikan dari daftar utama. Profil dan sesi yang tersimpan tidak dihapus. Anda dapat memulihkannya dari arsip.</p>
+        <div class="dialog-actions">
+          <button id="cancel-archive" class="button secondary" type="button" autofocus>Batal</button>
+          <button class="button primary" type="submit">Arsipkan</button>
+        </div>
+      </form>
+    </dialog>
+  </body>
+</html>

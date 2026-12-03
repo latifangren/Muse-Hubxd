@@ -1,7 +1,7 @@
 [package]
 name = "muse-hub-desktop"
 version = "0.1.0"
-description = "Single-account Muse native desktop shell"
+description = "Native multi-account Muse desktop client"
 edition = "2024"
 
 [build-dependencies]
@@ -9,3 +9,16 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "=2.13.0", features = [] }
+atomic-write-file = "0.3"
+fs2 = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+uuid = { version = "1", features = ["v4", "serde"] }
+tokio = { version = "1", features = ["sync", "time"] }
+
+[features]
+default = []
+test-fixture = []
+
+[dev-dependencies]
+tempfile = "3"

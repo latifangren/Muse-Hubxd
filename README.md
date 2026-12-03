@@ -2,9 +2,9 @@
 
 Muse Hub ditujukan sebagai klien native ringan **Tauri 2 untuk Windows dan Linux** untuk mengelola beberapa akun Muse dengan sesi lokal terpisah dan persisten. Pekerjaan dijalankan di cloud VM Muse, bukan oleh antrean atau Chrome lokal Hub.
 
-**Implementasi saat ini baru shell satu akun:** membuka situs Muse langsung dalam satu webview dengan direktori profil tetap; belum ada dashboard atau selector multiakun. Proyek masih prototipe, bukan aplikasi yang sudah deploy.
+**Implementasi saat ini:** dashboard lokal untuk menambah, mengganti nama, membuka/menutup, mengarsipkan, dan memulihkan akun. Setiap akun memiliki profil sesi dan kelompok jendela sendiri. Nama akun hanyalah label lokal; login tetap dilakukan di situs Muse. Proyek masih prototipe, bukan layanan yang sudah deploy.
 
-> **Status milestone pertama:** shell satu akun tersedia; build debug Linux dan tampilan halaman login publik Muse sudah lulus pemeriksaan. Login nyata, chat, persistensi akun setelah restart, serta build/runtime Windows masih menunggu validasi. Lihat [rekaman validasi](docs/research/tauri-client-validation.md).
+> **Status Linux:** dashboard, unit test, isolasi storage fixture, popup, penolakan IPC remote, cold restart normal, dan tampilan halaman login publik Muse lulus. Paket `.deb` debug berhasil dibuat, belum diuji instalasinya. Login/MFA/chat, sesi Muse terautentikasi, layanan cloud, dan Windows belum terverifikasi. Lihat [rekaman validasi](docs/research/tauri-client-validation.md).
 
 ## Menjalankan Shell Tauri
 
@@ -15,25 +15,25 @@ npm --prefix desktop ci
 npm --prefix desktop run dev
 ```
 
-Shell ini tidak memerlukan backend/frontend baseline berjalan. `npm --prefix desktop run check` memeriksa Rust; `npm --prefix desktop run build` membangun binary native tanpa installer pada OS yang dipakai. Popup baru saat ini diblokir; kompatibilitas login Muse perlu diuji manual sesuai panduan.
+Dashboard HTML/CSS/JavaScript terpaket tidak memerlukan Vite, React, atau backend Axum berjalan. `npm --prefix desktop run check` memeriksa Rust; `npm --prefix desktop run build` membangun binary native tanpa installer. Perintah uji headless dan packaging ada di [panduan penggunaan](docs/operations/tauri-first-login.md). Pengembangan/pengujian fixture Linux tidak memerlukan RDP; penggunaan aplikasi dan login nyata tetap memerlukan GUI.
 
-Tahap berikut mengikuti [Rencana Pengembangan Tauri](docs/architecture/tauri-migration-plan.md) dan [ADR 0001](docs/decisions/0001-tauri-native-client.md): buktikan satu akun terlebih dahulu, baru isolasi dua akun dan fitur tambahan.
+Fungsi lokal sudah diuji di Linux tanpa RDP; pembuktian Muse nyata, instalasi paket, dan Windows tetap terpisah. Lihat [Rencana Pengembangan Tauri](docs/architecture/tauri-migration-plan.md) dan [ADR 0001](docs/decisions/0001-tauri-native-client.md).
 
 ## Arah Produk dan Batas MVP
 
 | Sasaran | Status |
 | --- | --- |
-| Satu akun: login/chat dan sesi bertahan setelah restart | Shell tersedia; login nyata dan persistensi terautentikasi menunggu pengujian pemilik. |
-| Dua akun terisolasi | Tahap berikutnya, belum diimplementasikan. |
+| Pengelolaan akun dan profil terpisah | Unit test, dashboard native, isolasi cookie/localStorage fixture, dan cold restart Linux lulus. |
+| Login/chat dan sesi bertahan setelah restart | Login nyata dan persistensi terautentikasi menunggu pengujian pemilik; tidak dapat disimpulkan dari fixture. |
 | Browser VM/takeover dan task cloud saat klien offline | Belum diuji dalam shell. Task harus diserahkan ke Muse dan dependensinya dapat dijangkau cloud. |
-| Dashboard akun dengan view sesuai kebutuhan | Direncanakan setelah alur inti terbukti; belum ada ukuran RAM terverifikasi. |
-| Paket native | Build debug Linux teruji; belum ada installer atau build/runtime Windows yang terverifikasi. |
+| Dashboard dan view sesuai kebutuhan | Dashboard lokal tersedia; jendela akun baru dibuka saat diminta. Indikator “terbuka” bukan status login. Belum ada ukuran RAM terverifikasi. |
+| Paket native | `.deb` debug Linux berhasil dibuat dan diperiksa; instalasi, optimized release, dan Windows belum diuji. |
 
-Rust/React dan planner, riwayat, serta review baseline dapat dipakai ulang nanti; bukan syarat shell pertama. Tidak ada DOM autosubmit, API privat, atau dispatch/scheduler otomatis. Review Hub hanya metadata persetujuan lokal, bukan kontrol eksekusi cloud. Login Muse lokal berbeda dari login sosial di VM; VM tidak mewarisi `localhost`, file lokal, atau sesi Chrome. Lihat [arsitektur dan MVP aktif](docs/architecture/mvp-plan.md).
+Rust/React dan planner, riwayat, serta review baseline dapat dipakai ulang nanti; belum terintegrasi dengan dashboard native. Tidak ada DOM autosubmit, API privat, atau dispatch/scheduler otomatis. Review Hub hanya metadata persetujuan lokal, bukan kontrol eksekusi cloud. Login Muse lokal berbeda dari login sosial di VM; VM tidak mewarisi `localhost`, file lokal, atau sesi Chrome. Lihat [arsitektur dan MVP aktif](docs/architecture/mvp-plan.md).
 
 ## Dokumentasi
 
-- [Panduan login Tauri pertama](docs/operations/tauri-first-login.md): prasyarat, perintah, lokasi profil, dan langkah uji restart.
+- [Panduan akun dan login Tauri](docs/operations/tauri-first-login.md): prasyarat, dashboard, lokasi profil, uji headless, dan langkah login/restart.
 - [Validasi klien Tauri](docs/research/tauri-client-validation.md): bukti build/runtime serta pengujian yang belum selesai.
 - [Arsitektur dan MVP Tauri](docs/architecture/mvp-plan.md): arah produk, komponen, batas kepercayaan, serta arsip rancangan Chrome.
 - [Roadmap historis Chrome](docs/architecture/implementation-roadmap.md): fase kerja dan hasil implementasi sebelumnya, bukan rencana aktif.
@@ -58,7 +58,9 @@ Mode pengembangan tersedia di `http://127.0.0.1:5173`; server aplikasi berjalan 
 ## Struktur Repositori
 
 ```text
-desktop/                        shell Tauri satu akun, terpisah dari baseline web
+desktop/ui/                     dashboard HTML/CSS/JavaScript terpaket
+desktop/src-tauri/src/          metadata akun, commands lokal, dan kelompok jendela Tauri
+desktop/tests/                  unit test UI dan fixture/headless native
 backend/src/api/                route dan handler per resource: profiles, tasks, reviews
 backend/src/profiles/           orkestrasi profil, integrasi Chrome, dan deteksi proses
 backend/src/storage.rs          direktori data dan koneksi database

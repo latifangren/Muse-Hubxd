@@ -8,20 +8,20 @@ Proyek masih prototipe dan belum pernah deploy atau login Muse nyata menurut kon
 
 | Bagian | Status dan batas |
 | --- | --- |
-| Shell native | [`desktop/`](../../desktop/package.json) memakai CLI/crate Tauri 2.13.0; satu jendela langsung membuka `https://muse.ai`. |
-| Sesi lokal | Profil default tetap: direktori WebKitGTK Linux; direktori WebView2 dan UUID profil tetap pada Windows. Persistensi akun terautentikasi belum terbukti. |
-| UI/integrasi | Tidak ada dashboard lokal, selector akun, custom commands, plugin, atau dependensi Axum/React untuk pembuktian pertama. Popup baru ditolak. |
-| Validasi | Build debug Linux dengan konfigurasi produksi dan halaman login publik lulus. Login/MFA, chat, restart terautentikasi, serta build/runtime Windows masih terblokir. Penolakan native IPC runtime belum diuji. |
-| Baseline web | Rust/Axum, React, SQLite, profil Chrome, planner, history, dan review tetap tersedia, tetapi belum terintegrasi dengan shell. |
+| Klien native | [`desktop/`](../../desktop/package.json) memakai Tauri 2.13.0 dan dashboard HTML/CSS/JavaScript terpaket dari `desktop/ui`, tanpa bundler atau server frontend. |
+| Akun lokal | Tambah/ubah nama/arsip/pulihkan; metadata JSON versi 1 ditulis atomik dan dilindungi lock selama proses hidup. Nama akun bukan kredensial atau bukti login. |
+| Jendela/sesi | Dibuka sesuai permintaan, satu jendela utama per UUID; pembukaan ulang memfokuskan jendela. Popup terkait memakai profil dan kelompok akun yang sama. Persistensi autentikasi Muse belum terbukti. |
+| Validasi | 13 test Rust default, 13 fixture, 16 UI, serta fixture native Linux lulus: isolasi storage, cold restart, popup/opener, shutdown normal, dan ACL remote. Dashboard produksi dan halaman login publik Muse tampil; `.deb` debug dibuat dan diperiksa, belum diinstal. Autentikasi Muse, layanan cloud, dan Windows belum terverifikasi. |
+| Baseline web | Rust/Axum, React, SQLite, profil Chrome, planner, history, dan review tetap terpisah dan belum terintegrasi dengan dashboard native. |
 
-Sumber: [entry point shell](../../desktop/src-tauri/src/main.rs), [konfigurasi](../../desktop/src-tauri/tauri.conf.json), dan [rekaman hasil validasi](../research/tauri-client-validation.md). Cara menjalankan serta lokasi profil ada di [panduan login pertama](../operations/tauri-first-login.md).
+Sumber: [entry point](../../desktop/src-tauri/src/main.rs), [metadata](../../desktop/src-tauri/src/accounts.rs), [jendela](../../desktop/src-tauri/src/windows.rs), dan [rekaman validasi](../research/tauri-client-validation.md). Operasi akun, lokasi data, serta pengujian tanpa RDP ada di [panduan penggunaan](../operations/tauri-first-login.md).
 
 ## Arsitektur target dan batas kepercayaan
 
-- **Host native Rust/Tauri:** mengelola identitas akun lokal dan lifecycle view. Dashboard tepercaya dapat memakai React dan commands sempit yang memanggil layanan; ini target, bukan fitur shell sekarang.
-- **View Muse remote:** webview eksternal tingkat atas, bukan iframe dashboard. Situs tidak diberi izin command native. Saat ini tidak ada berkas capability, custom commands, atau plugin; `capabilities: []`/`withGlobalTauri: false` sendiri bukan bukti semua IPC mati. Konfigurasi `build: {}` tidak menjadikan origin Muse sebagai UI lokal.
-- **Pemisahan akun:** Windows memakai `profile_identifier` UUID stabil berbeda per akun dalam direktori data bersama, dengan gate WebView2 101+. Linux memakai `data_directory` berbeda per akun. Kode baru memiliki profil default satu akun; isolasi dua akun belum diimplementasikan atau diuji.
-- **Data:** cookie/token tetap dikelola engine browser. SQLite kelak cukup untuk metadata akun dan planner opsional, bukan penyimpanan kredensial. `profiles` dan `tasks.profile_id` baseline masih berarti profil Chrome, bukan akun Muse ([skema](../../migrations/0001_initial.sql), [jenis profil](../../migrations/0003_existing_chrome_profiles.sql)).
+- **Dashboard tepercaya:** aset lokal mengakses delapan commands pengelolaan akun/jendela. [Capability dashboard](../../desktop/src-tauri/capabilities/dashboard.json) hanya untuk window lokal `dashboard`; [AppManifest](../../desktop/src-tauri/build.rs) menetapkan permissions commands. [Guard](../../desktop/src-tauri/src/commands.rs) juga memeriksa label dan URL lokal. Percobaan commands dari fixture remote/popup ditolak ACL engine pada uji Linux; ini bukan bukti autentikasi Muse.
+- **View Muse/popup remote:** webview eksternal tingkat atas tanpa izin command native dashboard. Navigasi produksi mengizinkan HTTPS, menolak origin aplikasi/IPC lokal serta skema file/data/javascript; `about:blank` hanya untuk bootstrap popup. HTTP loopback hanya tersedia pada mode fixture pengujian. Tidak ada plugin, scraping kredensial, atau injeksi otomasi ke situs Muse produksi.
+- **Pemisahan akun:** Windows memakai `profile_identifier` UUID stabil berbeda per akun dalam direktori data bersama, dengan gate WebView2 101+. Linux memakai `data_directory` berbeda per akun. Profil default lama tetap memakai UUID `5b9e6a7f-2032-4d19-a86f-d32a6b4219c5` dan direktori Linux `profiles/default`; akun baru memakai `profiles/<uuid>`. Popup terkait mempertahankan opener dan profil akun; menutup induk menutup popup kelompok tersebut.
+- **Data/lifecycle:** `accounts.json` berisi UUID, nama, dan flag arsip, bukan cookie/token; `accounts.lock` mencegah proses lain memakai metadata yang sama. Data rusak/skema tidak didukung menghasilkan error, bukan reset otomatis. Arsip menutup jendela dan menyembunyikan akun tanpa menghapus profil; restore tidak otomatis membuka akun. Startup hanya membuka dashboard; X dashboard menutup kelompok akun/popup sebelum dashboard dan proses berakhir. Alur shutdown dengan kelompok terbuka lulus fixture; race queued-open saat shutdown dan arsip dengan popup aktif belum diuji khusus. SQLite baseline tidak dipakai klien ini; `profiles`/`tasks.profile_id` lama tetap profil Chrome ([skema](../../migrations/0001_initial.sql)).
 - **Cloud Muse:** sesi Muse lokal, profil Chrome lama, dan login sosial di browser VM adalah tiga tempat berbeda. Tidak ada pemindahan cookie otomatis. Task harus sudah diserahkan melalui chat Muse agar manfaat kerja cloud berlaku; dependensi lokal/`localhost` tetap harus tersedia atau dapat dijangkau dari cloud. Queue SQLite bukan eksekutor atau scheduler cloud.
 - **Status/review:** view terbuka atau proses hidup tidak membuktikan login atau job cloud aktif. Status autentikasi/hasil memerlukan konfirmasi pengguna atau bukti penyedia yang didukung. Review Hub hanya catatan lokal dan guard status, bukan penahan aksi cloud atau pengganti persetujuan Sentinel Muse.
 
@@ -29,15 +29,14 @@ Rincian sumber penyedia, kebijakan OAuth embedded, dan batas klaim ada pada [ris
 
 ## Ruang lingkup MVP aktif
 
-Urutan penerimaan mengikuti [rencana pengembangan](tauri-migration-plan.md), bukan fase Chrome di arsip:
+Penerimaan dibagi antara fungsi lokal yang dapat diuji headless dan layanan eksternal yang memerlukan akun nyata ([rencana pengembangan](tauri-migration-plan.md)):
 
-1. Satu akun dapat login/MFA, memakai chat, dan tetap terautentikasi setelah restart pada kedua OS.
-2. Dua akun yang disediakan pemilik tidak tertukar setelah switch, restart, atau logout salah satu.
-3. Browser VM/takeover, login situs, upload/download, serta kelanjutan task cloud saat klien offline dibuktikan secara terpisah dari kegagalan shell/penyedia.
-4. Dashboard akun minimum membuka view sesuai kebutuhan, menutupnya tanpa menghapus sesi, dan mengukur resource seluruh pohon proses. Planner/history/review menyusul hanya setelah alur akun terbukti.
-5. Paket percobaan native dan smoke check pada Windows/Linux. Build debug yang sudah diuji bukan installer atau optimized release.
+1. Metadata, operasi dashboard, isolasi cookie/localStorage fixture, cold restart, popup/opener/cleanup, serta penolakan IPC remote diuji pada native webview dengan Xvfb/DBus. Test fixture bukan bukti autentikasi Muse.
+2. Login Muse/MFA dan chat, persistensi sesi nyata, logout/switch dua akun, serta alur OAuth/popup penyedia dibuktikan terpisah pada Windows/Linux. Build CI saja tidak membuktikannya.
+3. Browser VM/takeover, upload/download, dan kelanjutan task cloud saat PC mati memerlukan akun nyata; tidak disimulasikan sebagai hasil layanan Muse.
+4. `.deb` debug Linux telah dibuat dan diperiksa, tetapi instalasi, optimized release, serta Windows belum diuji. Pengukuran resource seluruh pohon proses belum tersedia; jangan menarik angka RAM dari ukuran paket.
 
-Login nyata dilakukan pemilik secara attended; CI/build saja tidak membuktikan kompatibilitas. Popup login belum didukung: kumpulkan bukti bila diperlukan, bukan menganggap Muse gagal atau memindahkan cookie dari browser eksternal. DOM autosubmit, API privat hasil reverse engineering, token scraping, scheduling/autodispatch, konversi profil lama, dan statistik tambahan berada di luar MVP ini.
+Pengembangan lokal tidak memerlukan RDP; pengguna akhir tetap membutuhkan GUI untuk memakai klien dan login. Popup native sudah dikelola, tetapi keberhasilan alur OAuth Muse belum terbukti. DOM autosubmit, API privat, token scraping, scheduling/autodispatch, konversi profil lama, dan statistik tambahan tetap di luar MVP. Planner/history/review baseline belum diintegrasikan.
 
 ## Arsip rancangan Chrome
 

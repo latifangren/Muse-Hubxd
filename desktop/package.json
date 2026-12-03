@@ -5,7 +5,11 @@
   "scripts": {
     "dev": "tauri dev",
     "build": "tauri build --no-bundle",
-    "check": "cargo check --manifest-path src-tauri/Cargo.toml"
+    "check": "cargo check --manifest-path src-tauri/Cargo.toml",
+    "bundle": "tauri build",
+    "test:ui": "node --test tests/dashboard.test.cjs",
+    "test:native": "cargo test --manifest-path src-tauri/Cargo.toml",
+    "test:headless": "python3 tests/headless_smoke.py"
   },
   "devDependencies": {
     "@tauri-apps/cli": "2.13.0"

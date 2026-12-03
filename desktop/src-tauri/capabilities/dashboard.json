@@ -1,0 +1,17 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "dashboard",
+  "description": "Only the bundled local dashboard may manage account metadata and native windows.",
+  "local": true,
+  "windows": ["dashboard"],
+  "permissions": [
+    "allow-list-accounts",
+    "allow-create-account",
+    "allow-rename-account",
+    "allow-archive-account",
+    "allow-restore-account",
+    "allow-open-account",
+    "allow-close-account",
+    "allow-close-all-accounts"
+  ]
+}
