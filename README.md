@@ -1,28 +1,51 @@
 # Muse Hub
 
-Muse Hub adalah aplikasi web self-hosted yang dirancang sebagai pusat manajemen ruang kerja (workspace orchestrator), pengelola profil browser Chrome lokal, dan antrean tugas terarah untuk agen Muse.ai. Agen pelaksana utama adalah akun Muse.ai pengguna yang beroperasi di browser desktop melalui ekstensi Chrome resmi.
+Muse Hub ditujukan sebagai klien native ringan **Tauri 2 untuk Windows dan Linux** untuk mengelola beberapa akun Muse dengan sesi lokal terpisah dan persisten. Pekerjaan dijalankan di cloud VM Muse, bukan oleh antrean atau Chrome lokal Hub.
 
-> **Status:** Fase 1–3 selesai; Fase 4 berlangsung. Muse Hub menyediakan fondasi lokal, pengelolaan profil Chrome buatan Hub maupun profil Chrome yang sudah ada, task queue, riwayat aktivitas, Review Gate, dan aksi untuk membuka surface task melalui profil terkait. Impor profil existing menyimpan lokasinya dan memakai sesi Chrome di tempat. Login akun, pemasangan ekstensi, serta alur attended nyata masih perlu diuji manual.
+**Implementasi saat ini baru shell satu akun:** membuka situs Muse langsung dalam satu webview dengan direktori profil tetap; belum ada dashboard atau selector multiakun. Proyek masih prototipe, bukan aplikasi yang sudah deploy.
 
-## Arah Sistem
+> **Status milestone pertama:** shell satu akun tersedia; build debug Linux dan tampilan halaman login publik Muse sudah lulus pemeriksaan. Login nyata, chat, persistensi akun setelah restart, serta build/runtime Windows masih menunggu validasi. Lihat [rekaman validasi](docs/research/tauri-client-validation.md).
 
-- Backend: Rust (manajemen proses browser lokal, REST API, dan server statis).
-- Frontend: TypeScript (dashboard pengelola profil, antrean rencana tugas, dan review gate).
-- Target: aplikasi web self-hosted satu binary untuk penggunaan lokal.
-- Fokus utama: memakai profil Chrome existing agar sesi login tetap tersedia, menyediakan profil terisolasi buatan Hub bila diperlukan, mencatat antrean tugas (task queue), dan menyediakan gerbang persetujuan manual (review gate) sebelum aksi berdampak.
-- Surface eksternal: OpenBot (di server Ubuntu), Google AI Studio, dan Remotion diperlakukan sebagai surface web di tab Chrome yang dioperasikan agen.
+## Menjalankan Shell Tauri
+
+Siapkan Rust, Node.js/npm, dan prasyarat native OS pada [panduan login pertama](docs/operations/tauri-first-login.md). Dari root repositori:
+
+```sh
+npm --prefix desktop ci
+npm --prefix desktop run dev
+```
+
+Shell ini tidak memerlukan backend/frontend baseline berjalan. `npm --prefix desktop run check` memeriksa Rust; `npm --prefix desktop run build` membangun binary native tanpa installer pada OS yang dipakai. Popup baru saat ini diblokir; kompatibilitas login Muse perlu diuji manual sesuai panduan.
+
+Tahap berikut mengikuti [Rencana Pengembangan Tauri](docs/architecture/tauri-migration-plan.md) dan [ADR 0001](docs/decisions/0001-tauri-native-client.md): buktikan satu akun terlebih dahulu, baru isolasi dua akun dan fitur tambahan.
+
+## Arah Produk dan Batas MVP
+
+| Sasaran | Status |
+| --- | --- |
+| Satu akun: login/chat dan sesi bertahan setelah restart | Shell tersedia; login nyata dan persistensi terautentikasi menunggu pengujian pemilik. |
+| Dua akun terisolasi | Tahap berikutnya, belum diimplementasikan. |
+| Browser VM/takeover dan task cloud saat klien offline | Belum diuji dalam shell. Task harus diserahkan ke Muse dan dependensinya dapat dijangkau cloud. |
+| Dashboard akun dengan view sesuai kebutuhan | Direncanakan setelah alur inti terbukti; belum ada ukuran RAM terverifikasi. |
+| Paket native | Build debug Linux teruji; belum ada installer atau build/runtime Windows yang terverifikasi. |
+
+Rust/React dan planner, riwayat, serta review baseline dapat dipakai ulang nanti; bukan syarat shell pertama. Tidak ada DOM autosubmit, API privat, atau dispatch/scheduler otomatis. Review Hub hanya metadata persetujuan lokal, bukan kontrol eksekusi cloud. Login Muse lokal berbeda dari login sosial di VM; VM tidak mewarisi `localhost`, file lokal, atau sesi Chrome. Lihat [arsitektur dan MVP aktif](docs/architecture/mvp-plan.md).
 
 ## Dokumentasi
 
-- [Rencana arsitektur dan MVP](docs/architecture/mvp-plan.md): ruang lingkup produk dan komponen inti.
-- [Roadmap implementasi](docs/architecture/implementation-roadmap.md): fase kerja, hasil yang dituju, dan kriteria penyelesaian.
+- [Panduan login Tauri pertama](docs/operations/tauri-first-login.md): prasyarat, perintah, lokasi profil, dan langkah uji restart.
+- [Validasi klien Tauri](docs/research/tauri-client-validation.md): bukti build/runtime serta pengujian yang belum selesai.
+- [Arsitektur dan MVP Tauri](docs/architecture/mvp-plan.md): arah produk, komponen, batas kepercayaan, serta arsip rancangan Chrome.
+- [Roadmap historis Chrome](docs/architecture/implementation-roadmap.md): fase kerja dan hasil implementasi sebelumnya, bukan rencana aktif.
 - [Indeks dokumentasi dan referensi](docs/README.md): daftar dokumen dan catatan referensi proyek.
 
-## Menjalankan Lokal
+## Menjalankan Baseline Web Chrome
+
+Prototipe web lama tetap tersedia, tetapi tidak diperlukan untuk shell Tauri. API-nya belum memiliki autentikasi; pertahankan bind loopback dan jangan expose ke LAN/internet. Task queue/review mencatat pekerjaan, bukan menjalankan atau menahan aksi di situs eksternal.
 
 Prasyarat: Rust stable dan Node.js dengan npm.
 
-```powershell
+```sh
 # Terminal 1: API dan server frontend hasil build
 cargo run --manifest-path backend/Cargo.toml
 
@@ -35,6 +58,7 @@ Mode pengembangan tersedia di `http://127.0.0.1:5173`; server aplikasi berjalan 
 ## Struktur Repositori
 
 ```text
+desktop/                        shell Tauri satu akun, terpisah dari baseline web
 backend/src/api/                route dan handler per resource: profiles, tasks, reviews
 backend/src/profiles/           orkestrasi profil, integrasi Chrome, dan deteksi proses
 backend/src/storage.rs          direktori data dan koneksi database

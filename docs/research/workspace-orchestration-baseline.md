@@ -1,4 +1,6 @@
-# Baseline Validasi dan Riset Ruang Kerja (Tahap 0)
+# Arsip Baseline Validasi Chrome (Tahap 0)
+
+> **Ruang lingkup historis:** matriks di bawah adalah catatan/rencana prototipe Chrome sebelum arah Tauri. Status “Direncanakan” bukan pekerjaan aktif atau syarat pengiriman shell. Observasi navigasi Chrome tidak membuktikan login Muse nyata di Tauri. Acuan sekarang: [MVP Tauri](../architecture/mvp-plan.md), [rencana pengembangan](../architecture/tauri-migration-plan.md), dan [validasi klien](tauri-client-validation.md).
 
 Dokumen ini mendokumentasikan rencana dan catatan pengujian praktis (Tahap 0) untuk memvalidasi asumsi operasional profil browser Chrome dan alur kerja agen sebelum implementasi backend Rust dan frontend TypeScript.
 
@@ -14,5 +16,5 @@ Dokumen ini mendokumentasikan rencana dan catatan pengujian praktis (Tahap 0) un
 | **T0.6** | Sanity Check Web Surface | Apakah agen Muse dapat membuka dan melihat surface eksternal (`openbot.run/app`, Remotion lokal, Google AI Studio) di tab browser? | Direncanakan | Memposisikan alat luar sebagai surface web standar, bukan dependensi kode. |
 | **T0.7** | Akses Web UI Lokal oleh Muse | Apakah agen Muse di Chrome dapat membuka `http://localhost:<port>` dan berinteraksi dengan antarmuka web lokal? | Direncanakan | Menentukan apakah antrean tugas di Muse Hub nantinya dapat dibaca dan diperbarui langsung oleh agen melalui browser. |
 
-## Kesimpulan Sementara
+## Kesimpulan Saat Baseline Disusun
 Pengujian Tahap 0 difokuskan murni pada validasi mekanika browser lokal dan alur kerja attended bersama pemilik repo, tanpa membangun gateway API atau konektor otomatis yang belum terverifikasi.

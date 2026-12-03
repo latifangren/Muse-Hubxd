@@ -1,8 +1,10 @@
-# Roadmap Implementasi Muse Hub
+# Arsip Roadmap Baseline Chrome
 
-**Status:** Fase 1–3 selesai. Verifikasi login akun terpisah pada dua profil masih menjadi langkah operasional Fase 0. Fase dijalankan berurutan; setiap fase berakhir dengan kriteria yang bisa diperiksa sebelum scope berikutnya dimulai.
+> **Rekam baseline Chrome:** Fase dan hasil di bawah mendeskripsikan prototipe Chrome sebelumnya, bukan bukti pemakaian nyata. Pemilik mengonfirmasi belum pernah deploy/login Muse. Pengembangan berikutnya mengikuti [Rencana Pengembangan Tauri](tauri-migration-plan.md) dan keputusan framework [ADR 0001](../decisions/0001-tauri-native-client.md). Shell Tauri satu akun sudah tersedia; lihat [validasi klien](../research/tauri-client-validation.md) untuk hasil build/runtime dan status login. Hasil pengujian baseline di bawah tetap dipertahankan.
 
-## Prinsip dan keputusan kerja
+**Status baseline saat dicatat:** implementasi Fase 1–3 selesai; sebagian verifikasi akun nyata belum dilakukan. Fase 4–5 dan langkah yang masih direncanakan di bawah adalah rencana lama yang tidak dilanjutkan sebagai gerbang Tauri. Pengembangan aktif memakai [MVP Tauri](mvp-plan.md) dan [rencana pengembangan](tauri-migration-plan.md), bukan kewajiban backup/restore atau setup Chrome di arsip ini.
+
+## Prinsip dan keputusan kerja baseline (historis)
 
 - Struktur kode mengikuti batas fitur dan tanggung jawab: handler API dipisah per resource; logika browser berada di modul profil; halaman frontend dan state lokalnya dikelompokkan per fitur; klien API, tipe, dan helper bersama tetap di `shared`. Entry point hanya merakit aplikasi dan navigasi. Tambahkan logika baru pada modul pemilik fitur, dan pindahkan ke shared hanya bila digunakan lintas fitur.
 
@@ -60,7 +62,7 @@
 - Tambahkan pencarian dan filter task berdasarkan status/profil, pengaitan profil dan surface, serta pengeditan konteks, catatan progres, dan tautan artefak.
 - Catat setiap pembuatan task, perubahan detail/status, serta keputusan review pada tabel aktivitas. Sumber status dibatasi ke `manual`, `agent_reported`, atau `observed`.
 - Tambahkan permintaan review dengan pratinjau konten, approve/reject, catatan reviewer, waktu keputusan, dan daftar review yang masih menunggu.
-- Satu task hanya boleh memiliki satu review pending. Permintaan review memindahkan task ke `awaiting_review`; keputusan review mengembalikannya ke `in_progress` agar pekerjaan dapat dilanjutkan.
+- Satu task hanya boleh memiliki satu review pending. Permintaan review memindahkan task ke `awaiting_review`; keputusan review mengembalikannya ke `in_progress` bila task masih `awaiting_review` ([batas pada kode](../../backend/src/api/reviews.rs#L123-L128)).
 - Backend menolak perubahan langsung ke `awaiting_review` tanpa permintaan review dan menolak `done` selama masih ada review pending.
 - UI menyediakan pengubahan status task dan mengirimkan sumber status yang dipilih. Hub tidak mengeksekusi task atau aksi review secara otomatis.
 
@@ -69,7 +71,7 @@
 **Selesai jika:** alur `planned` ke `in_progress`, review pending, keputusan approve/reject, lalu `done` dapat dicatat; seluruhnya bertahan di SQLite; dan server menolak menandai task selesai jika ada review pending.
 
 
-## Fase 4 — Penggunaan attended dan penyempurnaan (berlangsung)
+## Fase 4 — Penggunaan attended dan penyempurnaan (status saat baseline dihentikan)
 
 - Aksi cepat pada detail task membuka profil terhubung dan dapat membuka web surface menggunakan profil itu. Tanpa profil terkait, surface dibuka di tab browser baru.
 - Tampilan profil memperbarui status proses setiap tiga detik selama halaman aktif dan saat jendela Hub kembali terlihat. Status menjelaskan proses Chrome, bukan visibilitas jendelanya. Saat proses masih hidup, tombol membuka jendela Chrome baru.
@@ -80,7 +82,7 @@
 
 **Selesai jika:** satu alur kerja nyata dapat dijalankan dan ditinjau dari Hub tanpa mengklaim kontrol atau observabilitas yang tidak tersedia.
 
-## Fase 5 — Rilis lokal
+## Fase 5 — Rilis lokal (rencana lama)
 
 - Sediakan build release untuk target OS yang dipakai, konfigurasi data directory, dan panduan instalasi/pembaruan.
 - Periksa dependency dan lisensi, backup data lokal, serta perilaku upgrade migrasi.
@@ -88,7 +90,7 @@
 
 **Selesai jika:** build bersih dapat dijalankan pada mesin target dan data bertahan saat aplikasi diperbarui.
 
-## Hal yang sengaja ditunda
+## Hal yang sengaja ditunda pada baseline
 
 - Akun Muse kedua sebagai syarat aplikasi; ini eksperimen validasi, bukan kebutuhan fondasi.
 - Kontrol CDP/DOM, gateway API, konektor agen otomatis, task terjadwal, sinkronisasi cloud, multi-user, serta akses LAN/internet.

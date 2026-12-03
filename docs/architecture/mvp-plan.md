@@ -1,31 +1,62 @@
-# Rencana Arsitektur Muse Hub
+# Arsitektur dan MVP Klien Tauri
 
-**Proposal arsitektur dan ruang lingkup sistem untuk ditinjau sebelum implementasi.**
+**Arah aktif, 3 Desember 2026:** klien native ringan untuk mengelola beberapa akun Muse pada Windows/Linux, dengan sesi lokal persisten yang terpisah. Eksekusi pekerjaan berada di cloud VM Muse, bukan pada Chrome lokal yang diorkestrasi Hub. Tauri 2 telah diterima dalam [ADR 0001](../decisions/0001-tauri-native-client.md).
 
-| Parameter | Keterangan |
+Proyek masih prototipe dan belum pernah deploy atau login Muse nyata menurut konfirmasi pemilik. Tidak ada kebutuhan migrasi data pengguna, kompatibilitas skema lama, atau backup/rollback sebagai gerbang pengiriman pertama. Rust, React, dan logika baseline dipakai ulang bila membantu; tidak perlu menulis ulang semuanya atau memasukkan seluruh baseline ke shell.
+
+## Implementasi saat ini
+
+| Bagian | Status dan batas |
 | --- | --- |
-| **Status** | Draft diselaraskan (berdasarkan validasi operasional dan tinjauan teknis) |
-| **Owner** | Pemilik repo |
-| **Scope** | Workspace orchestrator, manajemen profil Chrome lokal, antrean tugas, dan review gate |
-| **Related** | [Indeks dokumentasi](../README.md) |
-| **Audience** | Pemilik repo dan kontributor awal |
+| Shell native | [`desktop/`](../../desktop/package.json) memakai CLI/crate Tauri 2.13.0; satu jendela langsung membuka `https://muse.ai`. |
+| Sesi lokal | Profil default tetap: direktori WebKitGTK Linux; direktori WebView2 dan UUID profil tetap pada Windows. Persistensi akun terautentikasi belum terbukti. |
+| UI/integrasi | Tidak ada dashboard lokal, selector akun, custom commands, plugin, atau dependensi Axum/React untuk pembuktian pertama. Popup baru ditolak. |
+| Validasi | Build debug Linux dengan konfigurasi produksi dan halaman login publik lulus. Login/MFA, chat, restart terautentikasi, serta build/runtime Windows masih terblokir. Penolakan native IPC runtime belum diuji. |
+| Baseline web | Rust/Axum, React, SQLite, profil Chrome, planner, history, dan review tetap tersedia, tetapi belum terintegrasi dengan shell. |
 
----
+Sumber: [entry point shell](../../desktop/src-tauri/src/main.rs), [konfigurasi](../../desktop/src-tauri/tauri.conf.json), dan [rekaman hasil validasi](../research/tauri-client-validation.md). Cara menjalankan serta lokasi profil ada di [panduan login pertama](../operations/tauri-first-login.md).
 
-## 1. Ringkasan Eksekutif
+## Arsitektur target dan batas kepercayaan
+
+- **Host native Rust/Tauri:** mengelola identitas akun lokal dan lifecycle view. Dashboard tepercaya dapat memakai React dan commands sempit yang memanggil layanan; ini target, bukan fitur shell sekarang.
+- **View Muse remote:** webview eksternal tingkat atas, bukan iframe dashboard. Situs tidak diberi izin command native. Saat ini tidak ada berkas capability, custom commands, atau plugin; `capabilities: []`/`withGlobalTauri: false` sendiri bukan bukti semua IPC mati. Konfigurasi `build: {}` tidak menjadikan origin Muse sebagai UI lokal.
+- **Pemisahan akun:** Windows memakai `profile_identifier` UUID stabil berbeda per akun dalam direktori data bersama, dengan gate WebView2 101+. Linux memakai `data_directory` berbeda per akun. Kode baru memiliki profil default satu akun; isolasi dua akun belum diimplementasikan atau diuji.
+- **Data:** cookie/token tetap dikelola engine browser. SQLite kelak cukup untuk metadata akun dan planner opsional, bukan penyimpanan kredensial. `profiles` dan `tasks.profile_id` baseline masih berarti profil Chrome, bukan akun Muse ([skema](../../migrations/0001_initial.sql), [jenis profil](../../migrations/0003_existing_chrome_profiles.sql)).
+- **Cloud Muse:** sesi Muse lokal, profil Chrome lama, dan login sosial di browser VM adalah tiga tempat berbeda. Tidak ada pemindahan cookie otomatis. Task harus sudah diserahkan melalui chat Muse agar manfaat kerja cloud berlaku; dependensi lokal/`localhost` tetap harus tersedia atau dapat dijangkau dari cloud. Queue SQLite bukan eksekutor atau scheduler cloud.
+- **Status/review:** view terbuka atau proses hidup tidak membuktikan login atau job cloud aktif. Status autentikasi/hasil memerlukan konfirmasi pengguna atau bukti penyedia yang didukung. Review Hub hanya catatan lokal dan guard status, bukan penahan aksi cloud atau pengganti persetujuan Sentinel Muse.
+
+Rincian sumber penyedia, kebijakan OAuth embedded, dan batas klaim ada pada [riset klien/cloud](../research/muse-native-client-and-cloud-browser.md). Tidak ada jaminan RAM tertentu, pekerjaan nonstop, atau persistensi sosial setelah reset VM.
+
+## Ruang lingkup MVP aktif
+
+Urutan penerimaan mengikuti [rencana pengembangan](tauri-migration-plan.md), bukan fase Chrome di arsip:
+
+1. Satu akun dapat login/MFA, memakai chat, dan tetap terautentikasi setelah restart pada kedua OS.
+2. Dua akun yang disediakan pemilik tidak tertukar setelah switch, restart, atau logout salah satu.
+3. Browser VM/takeover, login situs, upload/download, serta kelanjutan task cloud saat klien offline dibuktikan secara terpisah dari kegagalan shell/penyedia.
+4. Dashboard akun minimum membuka view sesuai kebutuhan, menutupnya tanpa menghapus sesi, dan mengukur resource seluruh pohon proses. Planner/history/review menyusul hanya setelah alur akun terbukti.
+5. Paket percobaan native dan smoke check pada Windows/Linux. Build debug yang sudah diuji bukan installer atau optimized release.
+
+Login nyata dilakukan pemilik secara attended; CI/build saja tidak membuktikan kompatibilitas. Popup login belum didukung: kumpulkan bukti bila diperlukan, bukan menganggap Muse gagal atau memindahkan cookie dari browser eksternal. DOM autosubmit, API privat hasil reverse engineering, token scraping, scheduling/autodispatch, konversi profil lama, dan statistik tambahan berada di luar MVP ini.
+
+## Arsip rancangan Chrome
+
+**Bagian berikut mempertahankan rancangan baseline sebelum arah Tauri diterima.** Tujuan, fase, klaim pengujian, dan pemeriksaan terbukanya bersifat historis, bukan persyaratan MVP aktif. Catatan observasi lama tidak membuktikan login Muse nyata pada shell Tauri. Hasil baseline tersimpan di [roadmap historis](implementation-roadmap.md) dan [matriks Chrome](../research/workspace-orchestration-baseline.md).
+
+### 1. Ringkasan Eksekutif
 
 Muse Hub adalah aplikasi web self-hosted yang dirancang sebagai pusat manajemen ruang kerja (workspace orchestrator), pengelola profil browser Chrome lokal, dan antrean tugas terarah untuk agen Muse.ai. Pelaksana tugas utama adalah akun Muse.ai pengguna yang beroperasi di browser desktop melalui ekstensi Chrome resmi dan berinteraksi langsung melalui chat bersama pemilik repo.
 
 Peran utama Muse Hub disederhanakan menjadi tiga pilar:
 1. **Chrome Profile Manager:** Mengelola profil Chrome buatan Hub dengan direktori data terisolasi (`--user-data-dir`) dan mendaftarkan profil Chrome existing di lokasi aslinya agar sesi login yang sudah ada tetap digunakan. Keduanya dapat dipakai untuk persona akun sosial (Facebook, Instagram) dan surface kerja/riset (Google AI Studio, Remotion, OpenBot web UI).
 2. **Task Planner & Queue:** Menyediakan antarmuka lokal untuk merencanakan, mengantrekan, dan mencatat progres tugas yang didelegasikan pemilik ke Muse, lengkap dengan pencatatan URL surface dan artefak hasil.
-3. **Review Gate:** Menyediakan titik verifikasi dan persetujuan manual pemilik sebelum aksi sensitif atau berdampak eksternal (misalnya mempublikasikan konten ke media sosial) dieksekusi.
+3. **Review Gate:** Merencanakan checkpoint verifikasi manual sebelum aksi sensitif (misalnya publikasi konten). Implementasi baseline hanya mencatat persetujuan dan menjaga status lokal, bukan menahan eksekusi di situs eksternal.
 
-Aplikasi dibangun sebagai satu binary mandiri dengan backend Rust (Axum, Tokio, SQLite) dan frontend web TypeScript (Vite, React, dan CSS) yang disajikan dari satu origin lokal.
+Rancangan baseline menargetkan satu binary mandiri dengan backend Rust (Axum, Tokio, SQLite) dan frontend web TypeScript (Vite, React, dan CSS) pada satu origin lokal. Implementasinya masih membaca aset dari `frontend/dist`, bukan menanamkannya dalam binary ([server baseline](../../backend/src/main.rs#L29-L31)).
 
 ---
 
-## 2. Fakta Terverifikasi dan Batas Informasi
+### 2. Fakta Terverifikasi dan Batas Informasi (catatan saat disusun)
 
 | Kategori | Hal yang Diketahui | Sumber dan Bukti |
 | --- | --- | --- |
@@ -39,9 +70,9 @@ Aplikasi dibangun sebagai satu binary mandiri dengan backend Rust (Axum, Tokio, 
 
 ---
 
-## 3. Tujuan dan Bukan Tujuan
+### 3. Tujuan dan Bukan Tujuan
 
-### Tujuan Sistem
+#### Tujuan Sistem
 - Menyediakan dua pilihan profil Chrome: membuat workspace terisolasi milik Hub, atau mendaftarkan profil existing di lokasi Chrome yang sudah dipakai agar sesi login tetap tersedia.
 - Menyediakan antarmuka lokal untuk menemukan, mendaftarkan, meluncurkan, dan mengubah metadata profil; Hub tidak menyalin atau menghapus data profil existing.
 - Memantau liveness proses Chrome. Untuk profil existing yang tidak dapat dicocokkan secara meyakinkan dari argumen proses, tampilkan `Not tracked` alih-alih menyatakan profil tertutup.
@@ -50,7 +81,7 @@ Aplikasi dibangun sebagai satu binary mandiri dengan backend Rust (Axum, Tokio, 
 - Memungkinkan Muse membuka dashboard Hub via web lokal (`http://localhost:<port>`) di Chrome untuk membaca antrean tugas atau memperbarui catatan progres secara langsung.
 - Menyimpan seluruh konfigurasi profil, antrean tugas, dan riwayat persetujuan secara lokal di database SQLite.
 
-### Bukan Tujuan Sistem
+#### Bukan Tujuan Sistem
 - Membangun gateway API atau reverse-engineered proxy OpenAI-compatible.
 - Mengirimkan perintah klik atau ketik sintetis tanpa pengawasan langsung pemilik.
 - Membuka port remote debugging Chrome (`--remote-debugging-port`) secara default yang berpotensi membuka kendali tanpa autentikasi.
@@ -59,7 +90,7 @@ Aplikasi dibangun sebagai satu binary mandiri dengan backend Rust (Axum, Tokio, 
 
 ---
 
-## 4. Pilihan Arsitektur Utama
+### 4. Pilihan Arsitektur Utama
 
 > **Why & What: Satu Layanan Self-Hosted (Rust + TypeScript + SQLite)**
 >
@@ -101,7 +132,7 @@ Aplikasi dibangun sebagai satu binary mandiri dengan backend Rust (Axum, Tokio, 
 
 ---
 
-## 5. Komponen Inti Sistem
+### 5. Komponen Inti Sistem
 
 1. **Chrome Profile Manager**
    - Membuat workspace terisolasi di bawah direktori data pengguna Muse Hub (`MuseHub/profiles/<uuid>`) atau mendaftarkan profil existing dari root data Chrome.
@@ -115,7 +146,7 @@ Aplikasi dibangun sebagai satu binary mandiri dengan backend Rust (Axum, Tokio, 
 2. **Task Planner & Queue**
    - Menyusun task terstruktur: judul, profil, surface web/URL terkait, catatan progres, dan tautan artefak.
    - Menggunakan status `planned`, `in_progress`, `awaiting_review`, `done`, `failed`, atau `cancelled`; sumber status dicatat sebagai `manual`, `agent_reported`, atau `observed`.
-   - Mencatat log aktivitas. `awaiting_review` hanya dicapai melalui permintaan review; status `done` ditolak selama masih ada review pending.
+    - Mencatat log aktivitas. `awaiting_review` hanya dicapai melalui permintaan review; status `done` ditolak selama masih ada review pending. Keputusan review mengembalikan task ke `in_progress` hanya jika statusnya masih `awaiting_review` ([kode](../../backend/src/api/reviews.rs#L123-L128)).
 
 3. **Review Gate**
    - Menyimpan status review, pratinjau, catatan keputusan, dan stempel waktu. Dalam MVP lokal satu pemilik, keputusan ini adalah catatan/checkpoint; Hub tidak dapat memaksa situs eksternal menunggu persetujuan.
@@ -128,7 +159,7 @@ Aplikasi dibangun sebagai satu binary mandiri dengan backend Rust (Axum, Tokio, 
 
 ---
 
-## 6. Model Data Inti (SQLite)
+### 6. Model Data Inti (SQLite)
 
 1. **Tabel `profiles`**
    - `id`: integer primary key.
@@ -172,9 +203,9 @@ Aplikasi dibangun sebagai satu binary mandiri dengan backend Rust (Axum, Tokio, 
 
 ---
 
-## 7. Tahapan Implementasi
+### 7. Tahapan Implementasi
 
-Rencana fase yang menjadi sumber kebenaran, termasuk hasil verifikasi dan kriteria selesai, ada di [Roadmap Implementasi](implementation-roadmap.md). Ringkasannya:
+Rencana fase Chrome dan hasil yang dicatat saat itu ada di [Roadmap Historis](implementation-roadmap.md). Ringkasan berikut tidak menjadi acuan pengembangan Tauri:
 
 - **Fase 0 — Validasi operasional:** menguji isolasi profil, ekstensi Muse, akses web surface, serta batas alur attended. Sebagian pemeriksaan dua akun masih tertunda.
 - **Fase 1 — Fondasi:** layanan Rust/Axum, UI React/TypeScript, API lokal, dan SQLite. Selesai.
@@ -187,7 +218,7 @@ Muse Hub tetap mencatat pekerjaan dan membuka browser profile/surface; pemilik m
 
 ---
 
-## 8. Keamanan dan Perlindungan Data
+### 8. Keamanan dan Perlindungan Data
 
 1. **Isolasi Kredensial Browser:**
    Sesi login (cookie, storage lokal, dan token) tetap tersimpan di dalam direktori profil Chrome lokal pengguna. Backend Muse Hub tidak membaca atau mengekspor cookie mentah secara langsung.
@@ -202,7 +233,7 @@ Muse Hub tetap mencatat pekerjaan dan membuka browser profile/surface; pemilik m
 
 ---
 
-## 9. Kriteria Penerimaan MVP
+### 9. Kriteria Penerimaan MVP Chrome
 
 - Pengguna dapat menjalankan satu aplikasi binary Muse Hub di mesin lokal.
 - Pengguna dapat membuat workspace Chrome terisolasi atau menemukan dan mendaftarkan profil existing dari dashboard tanpa menyalin datanya.
@@ -215,7 +246,7 @@ Muse Hub tetap mencatat pekerjaan dan membuka browser profile/surface; pemilik m
 
 ---
 
-## 10. Validasi Operasional yang Masih Terbuka
+### 10. Validasi Operasional Chrome yang Belum Selesai Saat Itu
 
 1. Uji melalui UI/API memakai metadata profil sintetis berhasil menemukan dan mendaftarkan profil existing. Perlu uji attended dengan profil Chrome nyata untuk memastikan sesi login yang sudah ada dapat digunakan; Chrome juga dapat mengunci profil bila sedang dibuka.
 2. Dapatkah Muse membaca dan memperbarui UI lokal Muse Hub dari browser? Sampai uji T0.7 dilakukan, perubahan status tetap dicatat oleh pemilik melalui UI.
